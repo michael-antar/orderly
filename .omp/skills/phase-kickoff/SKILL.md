@@ -1,6 +1,6 @@
 ---
 name: phase-kickoff
-description: Start a Go-migration phase or sub-step. Loads the migration plan and ADRs, checks git state, resolves the phase's open questions, then plans the work. Use at the start of every migration session.
+description: Start a Go-migration phase or sub-step. Loads context, plans the work, and prepares the phase branch after plan approval. Use at the start of every migration session.
 ---
 
 # Phase kickoff
@@ -16,7 +16,8 @@ The user names a phase or sub-step (e.g. `3`, `3a items`). If none was given, as
 
 ## 2. Check reality
 
-- Run `git status` and `git branch --show-current`. If you're on `main` or the working tree is dirty, stop and tell the user. Don't create branches or stash anything yourself.
+- Run `git status` and `git branch --show-current`. Start a new phase on clean `main`, or resume from the clean branch for the requested phase. Stop if there are staged, unstaged, or untracked changes, a Git operation in progress, a detached HEAD, or an unrelated branch. Do not stash, reset, rebase, or switch branches to clear a blocker.
+- Record the starting branch and `HEAD` commit. Keep planning read-only: do not fetch, create, or switch branches before the user approves the plan.
 - Check that earlier phases the plan depends on are actually ✅. If the plan says ✅ but the code disagrees, report the mismatch before planning.
 - Read the code areas the phase will touch, so the plan rests on what the code does now and not on assumptions.
 
@@ -30,6 +31,7 @@ The user names a phase or sub-step (e.g. `3`, `3a items`). If none was given, as
 Write the plan with:
 
 - **Scope.** What this session delivers, mapped to the phase's exit criteria. If the phase is too big for one session (more than about 8–10 steps or several subsystems), propose sub-steps and plan only the first.
+- **Branch.** For new work, propose `phase-N-<slug>` or `phase-Na-<slug>` from the phase and scope. For a continuation, name the existing phase branch. Do not ask the user to invent a name.
 - **Out of scope.** Anything adjacent that you'll deliberately leave alone.
 - **Steps**, in order, naming concrete files, packages, endpoints, and migrations.
 - **Verification**, for each exit criterion: the exact command, request, or UI flow that proves it, and what result to expect.
@@ -42,4 +44,11 @@ Rules:
 - Generated files (`database.types.ts`, OpenAPI codegen output) are always regenerated, never edited by hand.
 - Check the plan's "Post-MVP backlog" table for constraints that fall in this phase, and include them. Don't build backlog features themselves during an MVP phase.
 
-Propose the plan for approval. Don't start implementing until it's approved.
+Propose the plan and wait for approval.
+
+## 5. Prepare the branch after approval
+
+1. Recheck that the worktree is clean, no Git operation is in progress, and the branch and `HEAD` still match what you planned from. If not, stop and report what changed.
+2. If resuming the correct phase branch, keep working on it. Do not recreate or rebase it.
+3. For new work, fetch `origin` and compare the planned commit with `origin/main`. If the fetch fails or the commits differ, stop and report it; plan from the updated base before implementing. If the proposed name already exists locally or on `origin`, stop and identify whether it is an existing phase branch to resume. Do not overwrite it or silently pick another name.
+4. Create and switch to the approved branch with `git switch --no-track -c <branch> origin/main`. Start implementation only after the switch succeeds. Do not commit to `main` or push the branch as part of kickoff.

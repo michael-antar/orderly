@@ -1,7 +1,7 @@
 # Migration Plan: Supabase SPA → Go backend on a home mini PC
 
 Status: **Phase 1a complete — Phase 1b next.**
-Owner: the repository maintainer. Last updated: 2026-11-18.
+Owner: the repository maintainer. Last updated: 2026-12-01.
 
 This is the master plan. Every AI session working on the migration starts here; see [`workflow.md`](./workflow.md) for how to run those sessions. Decisions live in [`adr/`](./adr/README.md); this file holds the phases, their status, and open questions.
 
@@ -115,14 +115,22 @@ Bring up the mini PC and deploy pipeline while the app itself keeps using Supaba
 #### Phase 1b: Cluster ingress and GitOps
 
 - Buy a domain on Cloudflare Registrar. Keep Cloudflare DNS with the proxy on.
-- Narrow OpenTofu to Cloudflare resources if retained; it no longer provisions compute or a cloud firewall. Replace the droplet `A` record with the tunnel-managed public hostname.
+- Configure the Cloudflare zone, tunnel, and proxied DNS in OpenTofu. Choose durable state storage and document how to recover it before the first apply; OpenTofu does not provision the host.
 - Deploy `cloudflared` with its token stored through SOPS + age. Route the public hostname through the outbound tunnel to Traefik's cluster-internal HTTP Service. No Origin CA certificate or cert-manager is needed for this path.
 - Flux bootstrap with only `source-controller` and `kustomize-controller` ([ADR-0005](./adr/0005-gitops-flux-sops.md)). Document the manual bootstrap and secret-recovery steps.
 - Grafana Alloy ships node metrics and pod logs to Grafana Cloud, with metric filtering from day one to stay inside the free tier.
 
+**Phase 1b kickoff and verification:**
+
+- Confirm access to Cloudflare, GitHub/GHCR, and Grafana Cloud. When ready for cluster work, bring the Beelink online and confirm Tailscale SSH access and a `Ready` k3s node. Leave router ports unforwarded.
+- Verify the `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` GitHub Actions variables, a CI-built `linux/amd64` image that the cluster can pull, and a real image tag in the production overlay before reconciling the SPA.
+- Verify Flux reconciles the intended Git revision, a public HTTPS smoke request reaches Traefik through the tunnel, and node metrics and pod logs appear in Grafana Cloud. An SPA smoke deploy can prove the path without disconnecting Vercel.
+- Update the deploy and recovery guides with the manual Flux bootstrap, SOPS age key recovery, and OpenTofu state recovery. Keep the age private key and required account-recovery credentials available off-host.
+
 #### Phase 1c: Application cutover and initial recovery drill
 
 - Serve the current SPA from the cluster (nginx image built in CI and pushed to GHCR), then point the domain at the tunnel and disconnect Vercel.
+- Compare Vercel's effective build settings with the CI/nginx image and smoke-test the cluster build before disconnecting Vercel.
 - Add the new domain to Supabase Auth's Site URL and redirect URLs.
 - Rehearse a fresh-OS rebuild: host provisioning → k3s → offline secrets → Flux bootstrap → application reachable through the tunnel. Database restoration is added in Phase 6; the full timed disaster-recovery drill remains in Phase 7.
 
@@ -290,14 +298,6 @@ These features are **not** planned or designed yet; each gets its own kickoff af
 
 Resolve each at the kickoff of the phase named in brackets, and record the answer here or in an ADR.
 
-- [Phase 1, first step] **The baseline checks fail on `main` as of 2026-10-23** (pre-existing; not caused by the planning docs). Fixes on `phase-1a-infra` passed lint, all 32 tests, and the production build on 2026-11-04; they must reach `main` before CI can gate merges or build the SPA image:
-  - `npm run build` fails at `tsc -b`: in `src/lib/categoryUtils.test.ts:44`, the fixture is missing `sort_order`, which is now required on `CategoryDefinition`.
-  - `npm run lint` reports 10 errors:
-    - `react-refresh/only-export-components` in `ui/badge.tsx`, `ui/button.tsx`, `ui/toggle.tsx`
-    - import/export sort order in `ui/tooltip.tsx`
-    - `no-explicit-any` in `categoryUtils.test.ts:17-22`
-  - `npm run test:run` passes (32 tests).
-  - Check how Vercel builds today (it may override the build command) so the cluster image doesn't reproduce a different build.
 - [Phase 1b] Exact domain name to purchase through Cloudflare Registrar.
 - [Phase 1b] Durable OpenTofu state backend for the Cloudflare tunnel/DNS resources and its recovery procedure.
 - [Phase 2] Does the Supabase project use asymmetric JWT signing keys (JWKS) or the legacy HS256 secret?
@@ -315,4 +315,5 @@ Append one line per completed phase: date, PR link, and one sentence on anything
 - 2026-11-04 — Phase 1 re-plan: ADR-0010 replaces VPS hosting with the home Beelink and Cloudflare Tunnel; the partial Phase 1a implementation draft is saved on `phase-1a-infra`.
 - 2026-11-04 — Phase 1a implementation (`phase-1a-infra`): DigitalOcean/cloud-init was replaced with Cloudflare-only OpenTofu and Ubuntu/Ansible host provisioning; Origin CA dependencies were removed and Mini S12 Pro runbooks added. OpenTofu, Ansible syntax, Kustomize, frontend, formatting, and safety-review checks pass.
 - 2026-11-18 — Phase 1a complete: Ubuntu/Ansible provisioning is idempotent, Tailscale administration and k3s are ready, SSH/UFW and SMART checks pass, and clean-shutdown AC restoration automatically returned the host to service.
-  - Next: Phase 1b selects and purchases the Cloudflare domain, chooses durable OpenTofu state, then configures the tunnel, SOPS secrets, Flux, and Grafana.
+- 2026-12-01 — Phase 1a merged in [PR #15](https://github.com/michael-antar/orderly/pull/15). The frontend baseline is fixed on `main`: lint, all 32 tests, and the production build passed; no scope change.
+  - Next: follow the Phase 1b kickoff and verification checklist above. Domain selection and durable OpenTofu state are still open; production cutover and the fresh-OS rebuild drill remain in Phase 1c.
