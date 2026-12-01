@@ -34,7 +34,7 @@ Two project skills live in `.omp/skills/`. They're prompt templates I invoke by 
 
 |Skill|Invoke|Does|
 |---|---|---|
-|`phase-kickoff`|`/skill:phase-kickoff <phase or sub-step>`|Reads the plan and relevant ADRs, checks the git state, resolves that phase's open questions with me, then drafts a plan|
+|`phase-kickoff`|`/skill:phase-kickoff <phase or sub-step>`|Reads the plan and ADRs, resolves open questions with me, drafts a plan, then creates or resumes the phase branch after approval|
 |`phase-closeout`|`/skill:phase-closeout`|Updates plan status and log, ADRs, `AGENTS.md`, and the learning note; runs checks; drafts the PR description|
 
 **Why skills and not just docs:** the workflow rules (what to read, what to update) are the same every session, so a skill keeps them consistent without me remembering to paste them. Skill content is loaded only when invoked, so it doesn't use up context in every session the way `AGENTS.md` does.
@@ -54,16 +54,17 @@ Skills are discovered when a session starts. After editing one, start a new sess
 
 ```mermaid
 flowchart TD
-  A[git switch main && git pull<br/>git switch -c phase-N-slug] --> B[Start omp in repo root<br/>enter plan mode: Alt+Shift+P]
+  A[Clean main or existing phase branch] --> B[Start omp in repo root<br/>enter plan mode: Alt+Shift+P]
   B --> C["/skill:phase-kickoff N"]
   C --> D[Answer open questions<br/>review plan, annotate, iterate]
-  D --> E[Approve plan → implementation]
-  E --> F[Implement + verify<br/>steer when it drifts]
+  D --> E[Approve plan]
+  E --> P[Agent creates phase branch<br/>or keeps existing phase branch]
+  P --> F[Implement + verify<br/>steer when it drifts]
   F --> G{Phase done or<br/>context getting long?}
   G -->|sub-step done| H["/skill:phase-closeout"]
   G -->|phase done| H
   H --> I[Review diff myself<br/>read learning note]
-  I --> J[Agent: commit, push,<br/>draft PR title + body]
+  I --> J[Approve commit message<br/>agent commits, pushes, and drafts PR]
   J --> K[Approve the text<br/>agent runs gh pr create]
   K --> L[I merge<br/>Flux deploys from main]
   L --> A
@@ -71,13 +72,14 @@ flowchart TD
 
 ### 1. Start
 
-- `git switch main && git pull`, then `git switch -c phase-N-<slug>`. For a large phase, use one branch per sub-step: `phase-3a-items`, `phase-3b-tags`, and so on.
+- For new work, start from clean, up-to-date `main`. To resume, start from the clean branch for that phase. You don't need to name or create a branch before kickoff.
 - Start omp from the repo root, so the root `AGENTS.md` and the project skills load.
 - Enter plan mode (`Alt+Shift+P`), then run `/skill:phase-kickoff 3a` (or whichever phase or sub-step).
 
 ### 2. Plan
 
 - The kickoff skill makes the agent read the plan and ADRs, then ask me about any open questions tagged for this phase. Answer them. Answers that are decisions turn into ADRs at close-out.
+- The plan names the branch the agent will create or resume. No Git state changes during planning.
 - Review the proposed plan. Things to check:
   - Does it match the phase's exit criteria?
   - Does it touch anything outside the phase's scope?
@@ -88,7 +90,9 @@ flowchart TD
 
 ### 3. Implement
 
-- Approve the plan. Prefer starting implementation with fresh context if offered, because the plan file carries everything needed.
+- Approve the plan. The agent rechecks the worktree. For new work it fetches `origin` and creates the proposed branch from `origin/main` if that is still the planned base. For a continuation it stays on the existing phase branch.
+- A dirty worktree, changed base, or branch name collision stops the handoff to implementation. The agent reports the blocker instead of stashing, resetting, rebasing, or replacing a branch.
+- Prefer starting implementation with fresh context if offered, because the plan file carries everything needed.
 - Steer early when it drifts. Interrupting is cheaper than reverting.
 - **Things to watch for:**
   - Scope creep. Unasked-for refactors, retries, or abstractions: say "out of scope, revert that".
@@ -107,7 +111,7 @@ flowchart TD
 
 ### 5. Between sessions
 
-- Mid-phase handoff: if I have to stop mid-phase, run the close-out anyway. It marks the phase 🟡 in progress, writes "next steps" into the phase log, and commits work-in-progress to the branch. The next session's kickoff picks up from there.
+- Mid-phase handoff: run close-out even if the phase is incomplete. It marks the phase 🟡 and writes the next steps. Review and approve a work-in-progress commit on the phase branch if you want a clean checkpoint for the next session; close-out does not commit automatically. Resume kickoff from that branch.
 - If a session went badly, throw it away: `git restore` / `git reset` on the branch, note what went wrong in the plan's open questions, and start fresh. A clean restart costs less than untangling a confused session.
 
 ## Reminder prompts
@@ -132,7 +136,7 @@ Use these as-is when the agent needs a nudge:
 
 - Branches: `phase-N-<slug>` or `phase-Na-<slug>`. Never commit straight to `main`.
 - **Merge authority is mine.** Agents branch, commit, push, and open PRs; they never merge, never enable auto-merge, and never delete the branch afterwards. `main` rejects force-push and deletion, admins included; the PR requirement was removed so CI's `GITHUB_TOKEN` can push image-tag commits ([ADR-0011](./adr/0011-main-push-policy-and-flux-pull.md)), so the review rule is policy rather than enforcement. The remaining protection is the backstop, not something to route around by weakening it.
-- **Three approvals per session:** commit messages, the PR title and body before `gh pr create` runs, and the merge itself. The first two are text I read and edit; the third is mine alone.
+- **Three Git/PR approvals, separate from plan approval:** commit messages, the PR title and body before `gh pr create` runs, and the merge itself. The first two are text I read and edit; the third is mine alone.
 - Commits: small and descriptive. The agent proposes the messages; I approve before it commits.
 - PR description: short, and shaped like the commit message — a sentence of rationale, then a bullet per file or per logical change. No headings, no boilerplate sections, no restating the diff. Add verification or follow-ups only when they carry information the bullets don't. Drafted by the close-out skill and shown to me for edits before the PR opens.
 - The PR title does the same job as a commit subject: squash-merge turns it into the commit on `main`.
