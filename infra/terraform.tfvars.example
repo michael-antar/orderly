@@ -1,2 +1,3 @@
 # Copy to infra/terraform.tfvars (gitignored) and fill in.
-domain = "example.com"
+domain                = "orderly.foo"
+cloudflare_account_id = "replace-with-account-id"

@@ -47,7 +47,7 @@ flowchart TD
 | `src/types/`           | `types.ts` hand-written domain types; `database.types.ts` generated — do not hand-edit          |
 | `supabase/migrations/` | Additive SQL migrations; all DB functions, RLS policies, indexes                                |
 | `src/contexts/`        | `AuthContext` (anonymous bootstrap, session, sign-out)                                          |
-| `infra/`               | Cloudflare-only OpenTofu and Ubuntu/Ansible host provisioning                                   |
+| `infra/`               | Cloudflare tunnel/DNS and encrypted R2 state (OpenTofu); Ubuntu host provisioning (Ansible) |
 | `deploy/`              | Kustomize base/prod overlay and minimal Flux manifests                                          |
 | `nginx/`               | Unprivileged SPA static-server configuration                                                    |
 | `docs/`                | Migration plan, ADRs, runbooks, learning notes, and README images                               |

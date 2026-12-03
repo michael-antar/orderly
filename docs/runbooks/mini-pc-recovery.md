@@ -11,10 +11,17 @@ Keep these outside the mini PC and repository, in the password manager or anothe
 - Cloudflare account/recovery access and the scoped API token used by OpenTofu.
 - GitHub account/recovery access.
 - The SOPS age private key after Phase 1b creates it.
-- Durable OpenTofu state after Cloudflare resources exist.
+- Cloudflare state bucket name, R2 endpoint, bucket-scoped credentials, OpenTofu encryption passphrase, and the latest encrypted state snapshot stored outside R2.
 - R2 credentials and the backup-decryption key after Phase 6 creates backups.
 
 The repository contains configuration and encrypted ciphertext, not sufficient credentials for a rebuild. Never commit these secrets to an inventory, runbook, shell history, or unencrypted manifest.
+
+### Recover Cloudflare OpenTofu state
+
+1. From a fresh checkout of the revision that last applied the stack, recreate `infra/terraform.tfvars` from the example. Restore the R2 credentials, Cloudflare API token, and OpenTofu passphrase using the operator setup in [`deploy/README.md`](../../deploy/README.md#cloudflare-state-and-tunnel).
+2. Run the same `tofu -chdir=infra init` command as for setup, then `tofu -chdir=infra plan -detailed-exitcode`. Expect exit `0` when Git and live resources match; exit `2` means inspect changes, not apply them automatically.
+3. If the state object is missing, stop all writers and confirm it is missing, not just inaccessible due to credentials. Restore the encrypted snapshot to `cloudflare.tfstate` in the recovered private bucket, reinitialize, and review a fresh plan. Do not overwrite an existing state object as a recovery test.
+4. To rehearse snapshot recovery, copy it into a separate private bucket under the same object key, initialize a separate checkout against that bucket, and run a read-only plan with the same passphrase. Never apply from the recovery checkout.
 
 ## Failure responses
 

@@ -1,6 +1,6 @@
 # Migration Plan: Supabase SPA → Go backend on a home mini PC
 
-Status: **Phase 1a complete — Phase 1b next.**
+Status: **Phase 1a complete — Phase 1b in progress.**
 Owner: the repository maintainer. Last updated: 2026-12-01.
 
 This is the master plan. Every AI session working on the migration starts here; see [`workflow.md`](./workflow.md) for how to run those sessions. Decisions live in [`adr/`](./adr/README.md); this file holds the phases, their status, and open questions.
@@ -88,7 +88,7 @@ Each phase is one branch and one PR (or one per sub-step if a phase is large), m
 | #   | Phase                                  | Status              |
 | --- | -------------------------------------- | ------------------- |
 | 0   | Planning docs, ADRs, workflow          | ✅ done             |
-| 1   | Infrastructure foundation              | 🟡 1a done; 1b next |
+| 1   | Infrastructure foundation              | 🟡 1b cluster work next |
 | 2   | Go skeleton + CI/CD + repo restructure | ⬜                  |
 | 3   | Catalog API + frontend port            | ⬜                  |
 | 4   | Ranking in Go                          | ⬜                  |
@@ -114,8 +114,8 @@ Bring up the mini PC and deploy pipeline while the app itself keeps using Supaba
 
 #### Phase 1b: Cluster ingress and GitOps
 
-- Buy a domain on Cloudflare Registrar. Keep Cloudflare DNS with the proxy on.
-- Configure the Cloudflare zone, tunnel, and proxied DNS in OpenTofu. Choose durable state storage and document how to recover it before the first apply; OpenTofu does not provision the host.
+- Use the registered `orderly.foo` domain. Test the tunnel at `smoke.orderly.foo`; leave the apex and Vercel unchanged until 1c.
+- Look up the existing Cloudflare zone and manage the tunnel and proxied smoke DNS record in OpenTofu with encrypted R2 state ([ADR-0012](./adr/0012-encrypted-opentofu-state-in-r2.md)). Leave zone-wide TLS and redirect settings unchanged. Verify state recovery before relying on the stack; OpenTofu does not provision the host.
 - Deploy `cloudflared` with its token stored through SOPS + age. Route the public hostname through the outbound tunnel to Traefik's cluster-internal HTTP Service. No Origin CA certificate or cert-manager is needed for this path.
 - Flux bootstrap with only `source-controller` and `kustomize-controller` ([ADR-0005](./adr/0005-gitops-flux-sops.md)). Document the manual bootstrap and secret-recovery steps.
 - Grafana Alloy ships node metrics and pod logs to Grafana Cloud, with metric filtering from day one to stay inside the free tier.
@@ -298,8 +298,6 @@ These features are **not** planned or designed yet; each gets its own kickoff af
 
 Resolve each at the kickoff of the phase named in brackets, and record the answer here or in an ADR.
 
-- [Phase 1b] Exact domain name to purchase through Cloudflare Registrar.
-- [Phase 1b] Durable OpenTofu state backend for the Cloudflare tunnel/DNS resources and its recovery procedure.
 - [Phase 2] Does the Supabase project use asymmetric JWT signing keys (JWKS) or the legacy HS256 secret?
 - [Phase 3] Exact API shape for dynamic-field filtering and sorting (query parameters vs a POST search body).
 - [Phase 4] Tolerance for the Glicko parity test. The SQL used `numeric` and decay depends on `last_compared_at`, so replay results may drift slightly.
@@ -316,4 +314,5 @@ Append one line per completed phase: date, PR link, and one sentence on anything
 - 2026-11-04 — Phase 1a implementation (`phase-1a-infra`): DigitalOcean/cloud-init was replaced with Cloudflare-only OpenTofu and Ubuntu/Ansible host provisioning; Origin CA dependencies were removed and Mini S12 Pro runbooks added. OpenTofu, Ansible syntax, Kustomize, frontend, formatting, and safety-review checks pass.
 - 2026-11-18 — Phase 1a complete: Ubuntu/Ansible provisioning is idempotent, Tailscale administration and k3s are ready, SSH/UFW and SMART checks pass, and clean-shutdown AC restoration automatically returned the host to service.
 - 2026-12-01 — Phase 1a merged in [PR #15](https://github.com/michael-antar/orderly/pull/15). The frontend baseline is fixed on `main`: lint, all 32 tests, and the production build passed; no scope change.
-  - Next: follow the Phase 1b kickoff and verification checklist above. Domain selection and durable OpenTofu state are still open; production cutover and the fresh-OS rebuild drill remain in Phase 1c.
+- 2026-12-01 — Phase 1b Cloudflare slice (`phase-1b-cloudflare`): the smoke-only apply created three resources; DNS resolved, the live re-plan found no changes, and the encrypted snapshot recovered in a separate private R2 bucket with plan exit code `0`. The test credential and bucket were removed. The apex, zone-wide settings, and Vercel were untouched.
+  - Next: review and merge the Cloudflare slice. Power on the Beelink and verify Tailscale SSH and k3s readiness. Configure the Supabase build variables, verify a CI-built amd64 image, then deploy Flux, the SOPS-backed tunnel connector, and Alloy. Verify the HTTPS smoke path and Grafana metrics and pod logs before marking 1b complete.
