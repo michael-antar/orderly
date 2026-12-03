@@ -1,14 +1,14 @@
 # Deploy guide
 
-Orderly targets single-node k3s on the home Beelink Mini S12 Pro, with Flux reconciling this repository. Phase 1a covers only host provisioning and the reusable deployment objects. Cloudflare Tunnel, secrets, application bootstrap, and domain cutover are Phase 1b/1c work.
+Orderly's smoke deployment runs on single-node k3s on the Beelink Mini S12 Pro. Flux reconciles the SPA, Cloudflare Tunnel connector, and Grafana Alloy from Git. Vercel still serves production until Phase 1c.
 
 | Path                       | Contents                                                           |
 | -------------------------- | ------------------------------------------------------------------ |
 | `infra/`                   | Cloudflare-only OpenTofu and Ubuntu/Ansible host provisioning      |
 | `deploy/base/`             | Namespace, Deployment, and ClusterIP Service for the SPA           |
-| `deploy/overlays/prod/`    | Base plus Traefik Ingress; CI updates `images[orderly-web].newTag` |
+| `deploy/overlays/prod/`    | SPA image pin, Traefik ingress, cloudflared, and Alloy |
 | `deploy/flux/flux-system/` | Exported minimal Flux installation and Git reconciliation objects  |
-| `deploy/secrets/`          | SOPS-encrypted Secrets when Phase 1b adds them                     |
+| `deploy/secrets/`          | SOPS-encrypted tunnel and Grafana Cloud credentials |
 
 Flux runs only `source-controller` and `kustomize-controller`. There is no `flux bootstrap`; the exported objects are applied once by hand, after which Git is the source of truth.
 
@@ -55,27 +55,24 @@ If a local or other remote state already exists, stop and inventory it before mi
 
 Only `smoke.orderly.foo` points to the tunnel in Phase 1b; the apex and Vercel cutover are out of scope. Retrieve the connector token separately for SOPS during cluster setup.
 
-## Phase 1b prerequisites still open
+## Flux bootstrap
 
-- Deploy `cloudflared` and route its public hostname to Traefik's cluster-internal HTTP Service.
-- Replace the age recipient placeholder in `.sops.yaml`; keep the private key only in the cluster and the password manager.
-- Add the tunnel token as a SOPS-encrypted Secret under `deploy/secrets/`.
-- Replace `images[orderly-web].newTag: unset` with an image built by CI before reconciling the app.
-
-No Origin CA certificate or cert-manager is needed for the selected tunnel-to-Traefik HTTP path.
-
-## Flux bootstrap (Phase 1b)
-
-After the prerequisites above are complete:
+Before reconciling, confirm that the overlay pins a pullable CI-built image, the encrypted Secrets are present, and `kubectl` points to the intended k3s cluster. Restore the original age private key from the password manager into a permissions-restricted file outside the repo. Don't generate a replacement key for recovery: it won't decrypt the committed ciphertext.
 
 ```sh
-kubectl apply --server-side -k deploy/flux/flux-system
+kubectl apply --server-side -f deploy/flux/flux-system/gotk-components.yaml
+kubectl wait --for=condition=Established --timeout=60s \
+  crd/gitrepositories.source.toolkit.fluxcd.io \
+  crd/kustomizations.kustomize.toolkit.fluxcd.io
+kubectl -n flux-system create secret generic sops-age \
+  --from-file="age.agekey=$HOME/orderly-sops.agekey"
+kubectl apply --server-side -f deploy/flux/flux-system/gotk-sync.yaml
 flux get sources git
 flux get kustomizations
 kubectl -n orderly get pods
 ```
 
-The first apply can race CRD establishment. If it fails with `no matches for kind`, run it again.
+The Secret creation step is for a fresh cluster. If `sops-age` already exists, verify it holds the matching key before continuing; don't overwrite it as part of a normal rollout.
 
 ### Testing a branch before merging
 
@@ -87,7 +84,13 @@ kubectl -n flux-system patch gitrepository orderly --type merge \
   -p '{"spec":{"ref":{"branch":"<branch>"}}}'
 ```
 
-After merging, `flux resume kustomization flux-system`; the next reconcile restores `spec.ref` to `main` from Git.
+After merging, run `flux resume kustomization flux-system`, then reconcile `flux-system`, source `git orderly`, and Kustomization `prod`, in that order. Verify the source and applied revision are on `main`; don't leave Flux pinned to a review branch.
+
+## Smoke checks
+
+- `curl -fsS https://smoke.orderly.foo/healthz` returns `ok`; opening `/` in a browser renders the SPA. This path does not require Origin CA or cert-manager.
+- In Grafana Explore, query Prometheus for `node_memory_MemAvailable_bytes{cluster="orderly",instance="orderly-1"}` and Loki for `{cluster="orderly",namespace="orderly"}`. Check recent samples and pod logs, not just Alloy readiness. To generate an nginx log, request `/index.html` with a unique query parameter; `/healthz` deliberately does not log.
+- Alloy sends a node-metric allowlist at a 60-second scrape interval and reads pod logs in `orderly`, `flux-system`, and `kube-system` through the Kubernetes API. The Grafana access-policy token needs only `metrics:write` and `logs:write` on the target stack.
 
 ## Rolls and rollback
 

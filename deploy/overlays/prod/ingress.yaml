@@ -6,7 +6,7 @@ metadata:
 spec:
   ingressClassName: traefik
   rules:
-    - host: example.com
+    - host: smoke.orderly.foo
       http:
         paths:
           - path: /

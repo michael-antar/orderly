@@ -48,7 +48,7 @@ flowchart TD
 | `supabase/migrations/` | Additive SQL migrations; all DB functions, RLS policies, indexes                                |
 | `src/contexts/`        | `AuthContext` (anonymous bootstrap, session, sign-out)                                          |
 | `infra/`               | Cloudflare tunnel/DNS and encrypted R2 state (OpenTofu); Ubuntu host provisioning (Ansible) |
-| `deploy/`              | Kustomize base/prod overlay and minimal Flux manifests                                          |
+| `deploy/`              | Flux-managed SPA smoke ingress, cloudflared, Alloy, and encrypted Secrets                      |
 | `nginx/`               | Unprivileged SPA static-server configuration                                                    |
 | `docs/`                | Migration plan, ADRs, runbooks, learning notes, and README images                               |
 

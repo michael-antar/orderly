@@ -1,4 +1,4 @@
 creation_rules:
   - path_regex: deploy/secrets/.*\.yaml$
     encrypted_regex: '^(data|stringData)$'
-    age: REPLACE_WITH_AGE_PUBLIC_KEY
+    age: age1uznshl65u67hr4h8p8vep949uvu5esw70nlqg3utzmv7w8m9f48qrht2s6
