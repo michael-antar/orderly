@@ -39,9 +39,24 @@ kubectl get nodes
 
 The kubeconfig already points at `127.0.0.1:6443`. Stop the SSH tunnel when it is no longer needed.
 
+## Cloudflare state and tunnel
+
+Do this from the operator workstation, not the Beelink. Confirm `orderly.foo` is an active Cloudflare zone. Create a dedicated private R2 bucket outside OpenTofu and issue bucket-scoped Object Read & Write credentials. Keep a separate Cloudflare API token scoped to Cloudflare Tunnel Edit for the account and Zone Read and DNS Edit for `orderly.foo`. Store both credentials and a generated high-entropy state passphrase in the password manager.
+
+Copy `infra/terraform.tfvars.example` to `infra/terraform.tfvars` and enter the Cloudflare account ID. Load `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `CLOUDFLARE_API_TOKEN`, and `TF_VAR_state_passphrase` into the environment from the password manager without printing them or entering their values in shell history. Set `R2_BUCKET` to the bucket name and export `AWS_ENDPOINT_URL_S3` as its S3 endpoint (`https://<account-id>.r2.cloudflarestorage.com`, or the jurisdiction-specific endpoint).
+
+```sh
+tofu -chdir=infra init -backend-config="bucket=$R2_BUCKET"
+plan_dir=$(mktemp -d)
+tofu -chdir=infra plan -out="$plan_dir/smoke.tfplan"
+```
+
+If a local or other remote state already exists, stop and inventory it before migrating; never start a second state for the same resources. For the first apply, expect three adds: the tunnel, its route configuration, and the smoke CNAME. Stop if the plan includes any other action. Zone-wide TLS and redirect settings are not managed by this stack. Apply only the reviewed saved plan with `tofu -chdir=infra apply "$plan_dir/smoke.tfplan"`, with one operator and no concurrent writers. After apply, download the raw encrypted `cloudflare.tfstate` object from R2 (not `tofu state pull`) into secure storage outside R2. Follow the [recovery rehearsal](../docs/runbooks/mini-pc-recovery.md#recover-cloudflare-opentofu-state).
+
+Only `smoke.orderly.foo` points to the tunnel in Phase 1b; the apex and Vercel cutover are out of scope. Retrieve the connector token separately for SOPS during cluster setup.
+
 ## Phase 1b prerequisites still open
 
-- Buy the domain and configure the Cloudflare zone through OpenTofu.
 - Deploy `cloudflared` and route its public hostname to Traefik's cluster-internal HTTP Service.
 - Replace the age recipient placeholder in `.sops.yaml`; keep the private key only in the cluster and the password manager.
 - Add the tunnel token as a SOPS-encrypted Secret under `deploy/secrets/`.

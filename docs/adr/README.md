@@ -27,6 +27,7 @@ Short, numbered records of decisions that shape the migration. Format: Context â
 | [0009](./0009-url-layout-landing-app-api.md)     | URL layout: landing `/`, SPA `/app/`, API `/api/`        | Accepted           |
 | [0010](./0010-home-mini-pc-cloudflare-tunnel.md) | Home Beelink mini PC, k3s, and Cloudflare Tunnel         | Accepted           |
 | [0011](./0011-main-push-policy-and-flux-pull.md) | `main` accepts CI pushes; Flux pulls with no credentials | Accepted           |
+| [0012](./0012-encrypted-opentofu-state-in-r2.md) | Encrypted Cloudflare OpenTofu state in R2 | Accepted |
 
 ## Template
 
