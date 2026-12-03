@@ -5,6 +5,12 @@ resources:
   - ../../secrets
   - ingress.yaml
   - cloudflared.yaml
+  - alloy/workload.yaml
+configMapGenerator:
+  - name: alloy-config
+    namespace: orderly
+    files:
+      - alloy/config.alloy
 images:
   # CI rewrites `newTag` with the commit SHA after each successful image build.
   - name: orderly-web

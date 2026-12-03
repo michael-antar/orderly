@@ -1,0 +1,86 @@
+prometheus.exporter.unix "node" {
+  procfs_path   = "/host/proc"
+  set_collectors = ["cpu", "loadavg", "meminfo"]
+}
+
+prometheus.scrape "node" {
+  targets         = prometheus.exporter.unix.node.targets
+  scrape_interval = "60s"
+  forward_to      = [prometheus.relabel.node.receiver]
+}
+
+prometheus.relabel "node" {
+  forward_to = [prometheus.remote_write.cloud.receiver]
+
+  rule {
+    source_labels = ["__name__"]
+    regex         = "up|node_cpu_seconds_total|node_load(1|5|15)|node_memory_(MemAvailable|MemTotal|SwapFree|SwapTotal)_bytes"
+    action        = "keep"
+  }
+
+  rule {
+    target_label = "instance"
+    replacement  = sys.env("NODE_NAME")
+  }
+}
+
+prometheus.remote_write "cloud" {
+  external_labels = { cluster = "orderly" }
+
+  endpoint {
+    url = "https://prometheus-prod-67-prod-us-west-0.grafana.net/api/prom/push"
+    basic_auth {
+      username = "3823623"
+      password = sys.env("GRAFANA_CLOUD_TOKEN")
+    }
+  }
+}
+
+discovery.kubernetes "pods" {
+  role = "pod"
+  namespaces {
+    names = ["orderly", "flux-system", "kube-system"]
+  }
+}
+
+discovery.relabel "pod_logs" {
+  targets = discovery.kubernetes.pods.targets
+
+  rule {
+    source_labels = ["__meta_kubernetes_pod_container_init"]
+    regex         = "true"
+    action        = "drop"
+  }
+
+  rule {
+    source_labels = ["__meta_kubernetes_namespace"]
+    target_label  = "namespace"
+  }
+
+  rule {
+    source_labels = ["__meta_kubernetes_pod_name"]
+    target_label  = "pod"
+  }
+
+  rule {
+    source_labels = ["__meta_kubernetes_pod_container_name"]
+    target_label  = "container"
+  }
+}
+
+loki.source.kubernetes "pods" {
+  targets    = discovery.relabel.pod_logs.output
+  forward_to = [loki.write.cloud.receiver]
+}
+
+loki.write "cloud" {
+  external_labels = { cluster = "orderly" }
+
+  endpoint {
+    url = "https://logs-prod-021.grafana.net/loki/api/v1/push"
+    basic_auth {
+      username = "1907479"
+      password = sys.env("GRAFANA_CLOUD_TOKEN")
+    }
+  }
+}
