@@ -7,4 +7,4 @@ images:
   # CI rewrites `newTag` with the commit SHA after each successful image build.
   - name: orderly-web
     newName: ghcr.io/michael-antar/orderly-web
-    newTag: unset
+    newTag: 27d1268796c7f7f8c71c1534bca2bdb450828491
