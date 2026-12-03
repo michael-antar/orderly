@@ -1,7 +1,7 @@
 # Migration Plan: Supabase SPA → Go backend on a home mini PC
 
-Status: **Phase 1a complete — Phase 1b in progress.**
-Owner: the repository maintainer. Last updated: 2026-12-01.
+Status: **Phase 1a complete — Phase 1b verified on the review branch; merge and Flux handoff pending.**
+Owner: the repository maintainer. Last updated: 2026-12-02.
 
 This is the master plan. Every AI session working on the migration starts here; see [`workflow.md`](./workflow.md) for how to run those sessions. Decisions live in [`adr/`](./adr/README.md); this file holds the phases, their status, and open questions.
 
@@ -88,7 +88,7 @@ Each phase is one branch and one PR (or one per sub-step if a phase is large), m
 | #   | Phase                                  | Status              |
 | --- | -------------------------------------- | ------------------- |
 | 0   | Planning docs, ADRs, workflow          | ✅ done             |
-| 1   | Infrastructure foundation              | 🟡 1b cluster work next |
+| 1   | Infrastructure foundation              | 🟡 1b merge pending |
 | 2   | Go skeleton + CI/CD + repo restructure | ⬜                  |
 | 3   | Catalog API + frontend port            | ⬜                  |
 | 4   | Ranking in Go                          | ⬜                  |
@@ -315,4 +315,5 @@ Append one line per completed phase: date, PR link, and one sentence on anything
 - 2026-11-18 — Phase 1a complete: Ubuntu/Ansible provisioning is idempotent, Tailscale administration and k3s are ready, SSH/UFW and SMART checks pass, and clean-shutdown AC restoration automatically returned the host to service.
 - 2026-12-01 — Phase 1a merged in [PR #15](https://github.com/michael-antar/orderly/pull/15). The frontend baseline is fixed on `main`: lint, all 32 tests, and the production build passed; no scope change.
 - 2026-12-01 — Phase 1b Cloudflare slice (`phase-1b-cloudflare`): the smoke-only apply created three resources; DNS resolved, the live re-plan found no changes, and the encrypted snapshot recovered in a separate private R2 bucket with plan exit code `0`. The test credential and bucket were removed. The apex, zone-wide settings, and Vercel were untouched.
-  - Next: review and merge the Cloudflare slice. Power on the Beelink and verify Tailscale SSH and k3s readiness. Configure the Supabase build variables, verify a CI-built amd64 image, then deploy Flux, the SOPS-backed tunnel connector, and Alloy. Verify the HTTPS smoke path and Grafana metrics and pod logs before marking 1b complete.
+- 2026-12-02 — Phase 1b cluster slice (`phase-1b-cluster-ingress`): k3s pulled the CI image; Flux reconciled the review branch; the public health check and browser SPA smoke passed; the maintainer saw metrics and logs in Grafana Explore. Alloy reported successful Loki writes and no dropped entries.
+  - Next: merge the cluster PR, resume Flux self-management, and verify `prod` reconciles `main` with HTTPS and telemetry still working. Then kick off 1c for the apex/Supabase/Vercel cutover and fresh-OS recovery drill.
