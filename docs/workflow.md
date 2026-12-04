@@ -9,7 +9,9 @@ How to run omp sessions for the migration in [`migration-plan.md`](./migration-p
 3. **Plan, then build.** Plan mode is read-only. Approving the plan switches to implementation.
 4. **Verify by running things.** "Tests pass" isn't the bar. The exit criteria in the plan are things you can observe working.
 5. **Close out every session**, even partial ones. Stale docs mislead every later session.
-6. **A PR is a handoff, not a formality.** The agent writes the diff, drafts the PR text, and opens the PR once I approve that text. I review and merge. No agent ever merges.
+6. **A PR is a handoff, not a formality.** The agent prepares the change and opens a PR when I explicitly ask or approve the action. I review and merge. No agent ever merges.
+
+Non-operational docs may skip the PR only with my explicit approval to push those changes to `main`.
 
 ## Where context lives
 
@@ -64,9 +66,9 @@ flowchart TD
   G -->|sub-step done| H["/skill:phase-closeout"]
   G -->|phase done| H
   H --> I[Review diff myself<br/>read learning note]
-  I --> J[Approve commit message<br/>agent commits, pushes, and drafts PR]
-  J --> K[Approve the text<br/>agent runs gh pr create]
-  K --> L[I merge<br/>Flux deploys from main]
+  I --> J[I authorize opening a PR<br/>agent writes the title and body]
+  J --> K[Agent opens PR<br/>reports URL and CI status]
+  K --> L[I check CI and merge<br/>Flux deploys from main]
   L --> A
 ```
 
@@ -103,15 +105,14 @@ flowchart TD
 
 ### 4. Close out
 
-- Run `/skill:phase-closeout`. It updates the docs, writes the learning note, runs the checks, and drafts the PR text.
-- **Read the diff myself before committing.** AI wrote the code; I'm the reviewer. This is also when I learn: read the learning note next to the diff, and add my own questions to it.
-- Approve the commit messages, then let the agent commit and push the branch. Approve the PR title and body, then let it run `gh pr create`.
+- Run `/skill:phase-closeout`. It updates the docs, writes the learning note, runs the checks, and can commit and push the verified changes to the phase branch without a separate approval.
+- Review the diff and read the learning note. Ask the agent to open the PR when ready; it writes the title and body without a separate sign-off.
 - Check CI passes on the PR. If it goes red, send it back to the agent; don't merge around it.
 - **You merge.** Flux deploys from `main` after that.
 
 ### 5. Between sessions
 
-- Mid-phase handoff: run close-out even if the phase is incomplete. It marks the phase 🟡 and writes the next steps. Review and approve a work-in-progress commit on the phase branch if you want a clean checkpoint for the next session; close-out does not commit automatically. Resume kickoff from that branch.
+- Mid-phase handoff: run close-out even if the phase is incomplete. It marks the phase 🟡 and writes the next steps. The agent may save and push a checkpoint on the phase branch. Resume kickoff from that branch.
 - If a session went badly, throw it away: `git restore` / `git reset` on the branch, note what went wrong in the plan's open questions, and start fresh. A clean restart costs less than untangling a confused session.
 
 ## Reminder prompts
@@ -134,11 +135,10 @@ Use these as-is when the agent needs a nudge:
 
 ## Git and PR conventions
 
-- Branches: `phase-N-<slug>` or `phase-Na-<slug>`. Never commit straight to `main`.
-- **Merge authority is mine.** Agents branch, commit, push, and open PRs; they never merge, never enable auto-merge, and never delete the branch afterwards. `main` rejects force-push and deletion, admins included; the PR requirement was removed so CI's `GITHUB_TOKEN` can push image-tag commits ([ADR-0011](./adr/0011-main-push-policy-and-flux-pull.md)), so the review rule is policy rather than enforcement. The remaining protection is the backstop, not something to route around by weakening it.
-- **Three Git/PR approvals, separate from plan approval:** commit messages, the PR title and body before `gh pr create` runs, and the merge itself. The first two are text I read and edit; the third is mine alone.
-- Commits: small and descriptive. The agent proposes the messages; I approve before it commits.
-- PR description: short, and shaped like the commit message — a sentence of rationale, then a bullet per file or per logical change. No headings, no boilerplate sections, no restating the diff. Add verification or follow-ups only when they carry information the bullets don't. Drafted by the close-out skill and shown to me for edits before the PR opens.
+- Branches: `phase-N-<slug>` or `phase-Na-<slug>`. The agent may commit and push in-scope changes on its session branch without asking me to approve the messages or the push.
+- **Ask before opening a PR or pushing directly to `main`.** An explicit request authorizes the named action; don't ask again for sign-off on the commit message, PR title, or PR body. Direct pushes require every outgoing commit to be non-operational docs only. Apply the scope and fresh-base checks in [`AGENTS.md`](../AGENTS.md#git--pull-requests).
+- **Merge authority is mine.** Agents never merge, enable auto-merge, or delete the branch afterwards. `main` rejects force-push and deletion, admins included. The PR requirement is policy, not GitHub enforcement, so CI can still push image-tag commits ([ADR-0013](./adr/0013-main-docs-exception-and-git-approvals.md)).
+- Commits: small and descriptive. PR description: a sentence of rationale, then a bullet per file or logical change. No headings, boilerplate, or restating the diff. Add verification or follow-ups when they add information.
 - The PR title does the same job as a commit subject: squash-merge turns it into the commit on `main`.
 - Squash-merge, so `main` has one commit per sub-step.
 - Docs, ADRs, this workflow, and `.omp/skills/` are all tracked in Git. They're the shared memory between sessions, and the ADRs and learning notes double as portfolio material.

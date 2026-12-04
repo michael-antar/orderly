@@ -56,14 +56,11 @@ Report to the user:
 
 - a verification table (criterion, evidence, ✅ or ❌)
 - the docs changed
-- a drafted PR title and description, in the short commit-message shape `docs/workflow.md` asks for: a rationale sentence, then a bullet per file or logical change — no headings, no restating the diff
 
-Don't commit, push, or open the PR unless the user asks. The user reviews the diff first.
+After verification, you may commit in-scope changes and push the phase branch without separate approval. No approval of commit messages is needed.
 
-If the user asks you to commit and open the PR:
+Open a PR only if the user explicitly asks or approves the action. Write the title and body in the short format in `docs/workflow.md`; don't wait for wording approval. After opening it, report the URL and CI status. If a PR wasn't authorized, stop at the branch handoff.
 
-1. Show the exact commit message(s) and wait for approval, then commit and push the branch.
-2. Show the exact PR title and body, apply the user's edits, and wait for explicit approval.
-3. Only then run `gh pr create`. Report the PR URL and CI status, and stop.
+Push directly to `main` only with explicit user approval for that push and only if the outgoing commits pass the non-operational docs checks in `AGENTS.md`. A phase handoff that updates repo policy, code, or operations goes through a PR.
 
-**Never merge the PR.** No `gh pr merge`, no `--auto`, no merging through the API or web UI, no deleting the branch afterwards, and never push to `main`. Merging is the user's decision alone, even when every check is green. See `AGENTS.md` → "Git & Pull Requests".
+**Never merge the PR.** No `gh pr merge`, no `--auto`, no merging through the API or web UI, and no deleting the branch afterwards. Merging is the user's decision alone, even when every check is green.
