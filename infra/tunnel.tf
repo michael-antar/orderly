@@ -1,5 +1,7 @@
 locals {
-  smoke_hostname = "smoke.${var.domain}"
+  smoke_hostname  = "smoke.${var.domain}"
+  traefik_service = "http://traefik.kube-system.svc.cluster.local:80"
+  tunnel_target   = "${cloudflare_zero_trust_tunnel_cloudflared.orderly.id}.cfargotunnel.com"
 }
 
 resource "cloudflare_zero_trust_tunnel_cloudflared" "orderly" {
@@ -15,7 +17,11 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "orderly" {
     ingress = [
       {
         hostname = local.smoke_hostname
-        service  = "http://traefik.kube-system.svc.cluster.local:80"
+        service  = local.traefik_service
+      },
+      {
+        hostname = var.domain
+        service  = local.traefik_service
       },
       { service = "http_status:404" },
     ]
@@ -26,7 +32,16 @@ resource "cloudflare_dns_record" "smoke" {
   zone_id = data.cloudflare_zone.main.zone_id
   name    = local.smoke_hostname
   type    = "CNAME"
-  content = "${cloudflare_zero_trust_tunnel_cloudflared.orderly.id}.cfargotunnel.com"
+  content = local.tunnel_target
+  proxied = true
+  ttl     = 1
+}
+
+resource "cloudflare_dns_record" "apex" {
+  zone_id = data.cloudflare_zone.main.zone_id
+  name    = var.domain
+  type    = "CNAME"
+  content = local.tunnel_target
   proxied = true
   ttl     = 1
 }

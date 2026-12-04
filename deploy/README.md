@@ -1,6 +1,6 @@
 # Deploy guide
 
-Orderly's smoke deployment runs on single-node k3s on the Beelink Mini S12 Pro. Flux reconciles the SPA, Cloudflare Tunnel connector, and Grafana Alloy from Git. Vercel still serves production until Phase 1c.
+Flux reconciles the SPA, Cloudflare Tunnel connector, and Grafana Alloy on the Beelink Mini S12 Pro. `smoke.orderly.foo` exercises this path independently of Vercel. Production moves to `orderly.foo` through the cutover below.
 
 | Path                       | Contents                                                           |
 | -------------------------- | ------------------------------------------------------------------ |
@@ -48,12 +48,12 @@ Copy `infra/terraform.tfvars.example` to `infra/terraform.tfvars` and enter the 
 ```sh
 tofu -chdir=infra init -backend-config="bucket=$R2_BUCKET"
 plan_dir=$(mktemp -d)
-tofu -chdir=infra plan -out="$plan_dir/smoke.tfplan"
+tofu -chdir=infra plan -out="$plan_dir/cloudflare.tfplan"
 ```
 
-If a local or other remote state already exists, stop and inventory it before migrating; never start a second state for the same resources. For the first apply, expect three adds: the tunnel, its route configuration, and the smoke CNAME. Stop if the plan includes any other action. Zone-wide TLS and redirect settings are not managed by this stack. Apply only the reviewed saved plan with `tofu -chdir=infra apply "$plan_dir/smoke.tfplan"`, with one operator and no concurrent writers. After apply, download the raw encrypted `cloudflare.tfstate` object from R2 (not `tofu state pull`) into secure storage outside R2. Follow the [recovery rehearsal](../docs/runbooks/mini-pc-recovery.md#recover-cloudflare-opentofu-state).
+If a local or other remote state already exists, stop and inventory it before migrating; never start a second state for the same resources. On the live Phase 1b state, the cutover plan should add the apex CNAME and update the tunnel routes in place. The smoke record and the tunnel itself should not be replaced or destroyed. Zone-wide TLS and redirect settings are not managed by this stack. Retrieve the connector token separately for SOPS during cluster setup.
 
-Only `smoke.orderly.foo` points to the tunnel in Phase 1b; the apex and Vercel cutover are out of scope. Retrieve the connector token separately for SOPS during cluster setup.
+Apply only the reviewed saved plan with `tofu -chdir=infra apply "$plan_dir/cloudflare.tfplan"`, with one operator and no concurrent writers. After applying, download the raw encrypted `cloudflare.tfstate` object from R2 (not `tofu state pull`) into secure storage outside R2. Follow the [state recovery runbook](../docs/runbooks/mini-pc-recovery.md#recover-cloudflare-opentofu-state).
 
 ## Flux bootstrap
 
@@ -92,8 +92,20 @@ After merging, run `flux resume kustomization flux-system`, then reconcile `flux
 - In Grafana Explore, query Prometheus for `node_memory_MemAvailable_bytes{cluster="orderly",instance="orderly-1"}` and Loki for `{cluster="orderly",namespace="orderly"}`. Check recent samples and pod logs, not just Alloy readiness. To generate an nginx log, request `/index.html` with a unique query parameter; `/healthz` deliberately does not log.
 - Alloy sends a node-metric allowlist at a 60-second scrape interval and reads pod logs in `orderly`, `flux-system`, and `kube-system` through the Kubernetes API. The Grafana access-policy token needs only `metrics:write` and `logs:write` on the target stack.
 
+## Phase 1c: publish the apex and retire Vercel
+
+1. Compare the effective Vercel production root, Node version, install/build commands, output directory, environment, headers, and rewrites with `.github/workflows/web.yml`, `Dockerfile`, and `nginx/default.conf`. Confirm the smoke build uses the same Supabase project without copying key values into the PR. Open the smoke site in a clean browser profile and check anonymous startup and an email-linked account's data.
+2. Verify the [off-host recovery material](../docs/runbooks/mini-pc-recovery.md#offline-recovery-material). Verify that the router does not forward 80, 443, 22, or 6443 and that SSH over Tailscale still works. Do not reinstall Ubuntu for this cutover.
+3. After the PR merges, run `flux get sources git -n flux-system` and `flux get kustomizations -n flux-system`. Confirm `prod` applied the merged `main` revision. Run `kubectl -n orderly get ingress web` and verify it includes both `orderly.foo` and `smoke.orderly.foo`.
+4. Review the live Cloudflare DNS and the saved OpenTofu plan before applying it. If an unexpected apex record exists, stop rather than overwriting it. Apply and snapshot state as above. `curl -fsS https://orderly.foo/healthz` and `curl -fsS https://smoke.orderly.foo/healthz` must both return `ok`.
+5. In Supabase Auth URL Configuration, save the old settings for rollback. Set the Site URL to `https://orderly.foo` and allowlist the exact `https://orderly.foo/` redirect. In a clean browser profile, sign in with an email-linked account, reload and check existing data, and follow a test recovery link to the apex. Sessions on the Vercel origin do not follow the hostname change. No Supabase rows should be deleted.
+6. Request `https://orderly.foo/index.html?check=phase-1c-<unique-value>` and find the matching nginx access log and fresh node metrics using the Grafana checks above.
+7. Disconnect the Vercel project's Git integration and [pause the project](https://vercel.com/docs/projects/managing-projects#pause-a-project-from-the-dashboard) without deleting it. Check that `https://orderly-rank.vercel.app/` returns `503 DEPLOYMENT_PAUSED` and that the apex still serves the app. Update the GitHub repository website to the apex.
+
+**Cutover rollback:** Keep or resume Vercel at its old URL and restore the previous Supabase Auth URL settings. If withdrawing the apex, review an inverse OpenTofu plan against the same live state; remove only the apex record and route and preserve the smoke path. Do not roll back live infrastructure by overwriting its state.
+
 ## Rolls and rollback
 
 - **New SPA build:** CI pushes `ghcr.io/michael-antar/orderly-web:<sha>` and commits the tag bump to `deploy/overlays/prod/kustomization.yaml`. Flux applies it within five minutes.
 - **Rollback:** `git revert` the tag-bump commit and let Flux reconcile, or pin `newTag` to the previous SHA. Images are content-addressed by commit SHA and never overwritten.
-- **Host rebuild:** follow `docs/runbooks/mini-pc-recovery.md`, then repeat the Phase 1b Flux bootstrap. Database restoration is added in Phase 6.
+- **Host rebuild:** follow the [recovery runbook](../docs/runbooks/mini-pc-recovery.md), then repeat the Flux setup above. The fresh-OS and database restore drills are combined in Phase 7.
