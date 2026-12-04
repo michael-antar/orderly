@@ -1,6 +1,6 @@
 # 0011. `main` accepts CI pushes; Flux pulls with no credentials
 
-- Status: Accepted
+- Status: Superseded by [0013](./0013-main-docs-exception-and-git-approvals.md)
 - Date: 2026-10-25
 - Phase: 1
 - Amends: [0005](./0005-gitops-flux-sops.md) (bootstrap mechanics only; the controller set and SOPS-with-age decisions are unchanged)
