@@ -231,10 +231,10 @@ Still running on the Supabase database, so the auth cutover happens separately f
 - Rehearse locally first: restore a Supabase data-only dump into a local Postgres with the baseline schema, check row counts, and log in.
 - Cutover:
   1. Put the app in maintenance mode.
-  2. Take the final `pg_dump --data-only` of the `public` tables and restore it.
+  2. Take the final `pg_dump --data-only` of the `public` tables and restore it. Keep an encrypted copy off-host until Phase 7 verifies an R2 restore.
   3. Switch the API's database URL.
   4. Smoke test.
-  5. Confirm the scheduled backup job produces a fresh encrypted dump in R2 that can be fetched and decrypted off-host. Pause the Supabase project only after the cutover checks pass. Keep it for 30 days, then delete it.
+  5. Confirm the scheduled backup job produces a fresh encrypted dump in R2 that can be fetched and decrypted off-host. Pause Supabase only after the cutover checks pass. Delete the project only after at least 30 days and a successful Phase 7 restore from R2.
 - Remove `supabase/` tooling, the `db:*` npm scripts, `database.types.ts`, and the `supabase` dev dependency.
 
 **Exit criteria:**
