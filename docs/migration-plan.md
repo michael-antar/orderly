@@ -1,6 +1,6 @@
 # Migration Plan: Supabase SPA → Go backend on a home mini PC
 
-Status: **Phase 1b complete — Phase 1c application cutover in progress.**
+Status: **Phase 1 complete — production SPA on k3s; Phase 2 not started.**
 Owner: the repository maintainer. Last updated: 2026-12-03.
 
 This is the master plan. Every AI session working on the migration starts here; see [`workflow.md`](./workflow.md) for how to run those sessions. Decisions live in [`adr/`](./adr/README.md); this file holds the phases, their status, and open questions.
@@ -88,7 +88,7 @@ Each phase is one branch and one PR (or one per sub-step if a phase is large), m
 | #   | Phase                                  | Status              |
 | --- | -------------------------------------- | ------------------- |
 | 0   | Planning docs, ADRs, workflow          | ✅ done             |
-| 1   | Infrastructure foundation              | 🟡 1c in progress   |
+| 1   | Infrastructure foundation              | ✅ done             |
 | 2   | Go skeleton + CI/CD + repo restructure | ⬜                  |
 | 3   | Catalog API + frontend port            | ⬜                  |
 | 4   | Ranking in Go                          | ⬜                  |
@@ -318,4 +318,4 @@ Append one line per completed phase: date, PR link, and one sentence on anything
 - 2026-12-02 — Phase 1b cluster slice (`phase-1b-cluster-ingress`): k3s pulled the CI image; Flux reconciled the review branch; the public health check and browser SPA smoke passed; the maintainer saw metrics and logs in Grafana Explore. Alloy reported successful Loki writes and no dropped entries.
 - 2026-12-03 — Phase 1b complete: [PR #18](https://github.com/michael-antar/orderly/pull/18) merged, Flux self-management resumed, and both Kustomizations were Ready on `main@sha1:d1de005a1fab1417f35573e22ff45144552a74a6` with public smoke HTTPS working.
 - 2026-12-03 — Phase 1c (`phase-1c-app-cutover`): staged the apex routing changes and moved the fresh-OS and R2 restore drills to Phase 7. The deployed Vercel and smoke SPAs use the same Supabase project and root PWA scope.
-  - Next: after review and merge, complete the deploy guide's cutover gates: Vercel build comparison, Flux route verification, off-host recovery material check, reviewed Cloudflare apply and snapshot, Supabase Auth checks, fresh Grafana telemetry, and Vercel retirement.
+- 2026-12-03 — Phase 1c complete: Flux reconciled [PR #20](https://github.com/michael-antar/orderly/pull/20) from `main`; both Tunnel health checks returned `ok`, and Supabase login and password reset worked at `orderly.foo`. The maintainer confirmed no router port forwards, fresh Loki logs and node metrics, the saved encrypted state snapshot, and the paused Vercel deployment returning `503`. The off-host age key decrypted both Secrets. The recovery drills remain in Phase 7.

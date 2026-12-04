@@ -1,6 +1,6 @@
 # Deploy guide
 
-Flux reconciles the SPA, Cloudflare Tunnel connector, and Grafana Alloy on the Beelink Mini S12 Pro. `smoke.orderly.foo` exercises this path independently of Vercel. Production moves to `orderly.foo` through the cutover below.
+Production runs at [orderly.foo](https://orderly.foo/) through Cloudflare Tunnel. Flux reconciles the SPA, tunnel connector, and Grafana Alloy on the Beelink Mini S12 Pro. `smoke.orderly.foo` reaches the same SPA. The old Vercel project is disconnected from Git and paused, not deleted.
 
 | Path                       | Contents                                                           |
 | -------------------------- | ------------------------------------------------------------------ |
