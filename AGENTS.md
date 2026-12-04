@@ -9,6 +9,7 @@ Orderly ("rankedreviews" in `package.json`) is a React 19 + TypeScript + Vite SP
 - **Purpose**: personal ranking of anything (movies, books, restaurants) with confidence-aware ratings (rating + RD), adaptive calibration, tags, custom category schemas, and list sharing.
 - **Product rules**: every item belongs to a category definition; category fields are user-defined JSON; ratings are only changed by a Postgres RPC, never computed in TypeScript.
 - **Auth**: anonymous Supabase sessions are created automatically; signing up links email/password to the existing anonymous user (`auth.updateUser`, not `signUp`).
+- **Hosting**: production is at [orderly.foo](https://orderly.foo/) via Cloudflare Tunnel → Traefik → nginx on the Beelink k3s cluster. Flux reconciles `main`; the browser still connects directly to Supabase for auth and data.
 
 ## Architecture & Data Flow
 

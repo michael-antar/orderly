@@ -8,7 +8,9 @@ Nothing moves in Supabase. The browser hostname changes, so its locally stored s
 
 ## Compare the running sites, not just the build files
 
-Before the cutover, both public origins returned HTML and a root-scoped Orderly manifest; their JavaScript pointed to the same Supabase project. They exposed different asset hashes. The GitHub deployment records showed different revisions even though their frontend build inputs matched in Git; exact Vercel build settings still need to be checked before disconnecting it. A matching product name or successful `/healthz` response proves neither auth nor the latest build.
+Before the cutover, both public origins returned HTML and a root-scoped Orderly manifest, and their JavaScript pointed to the same Supabase project. Their asset hashes differed, but the Vercel JS and CSS matched a local build byte-for-byte. The maintainer found no custom Vercel build settings beyond using Vite with `vite build`; the CI image uses `npm run build`, which additionally runs `tsc -b` before Vite.
+
+The real cutover test was logging in and following a password-reset link at `orderly.foo`. An apex request also produced `phase-1c-apex-1796365692` in Grafana Loki with HTTP `200`, and Grafana Prometheus showed fresh `node_memory_MemAvailable_bytes` samples around 15 GB. After the maintainer disconnected Git and paused the Vercel project, the old origin returned `503` while the apex still loaded after a hard reload.
 
 ## Recovery boundary
 
