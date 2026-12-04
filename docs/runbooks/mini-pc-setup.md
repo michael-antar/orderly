@@ -104,4 +104,4 @@ After the machine is fully off, remove and reconnect AC power. The machine shoul
 
 ## Next step
 
-Phase 1b purchases/configures the domain, deploys `cloudflared`, creates the SOPS/age secrets, bootstraps Flux, and deploys the SPA. Do not mark those exit criteria complete from this host-only runbook.
+Follow the [deploy guide](../../deploy/README.md) to restore offline credentials, install Flux, and verify the application through Cloudflare Tunnel. For a recovery drill rather than an initial install, review the [recovery runbook](./mini-pc-recovery.md#recovery-drills) before choosing or erasing a disk.

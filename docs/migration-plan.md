@@ -1,7 +1,7 @@
 # Migration Plan: Supabase SPA → Go backend on a home mini PC
 
-Status: **Phase 1a complete — Phase 1b verified on the review branch; merge and Flux handoff pending.**
-Owner: the repository maintainer. Last updated: 2026-12-02.
+Status: **Phase 1b complete — Phase 1c application cutover in progress.**
+Owner: the repository maintainer. Last updated: 2026-12-03.
 
 This is the master plan. Every AI session working on the migration starts here; see [`workflow.md`](./workflow.md) for how to run those sessions. Decisions live in [`adr/`](./adr/README.md); this file holds the phases, their status, and open questions.
 
@@ -88,7 +88,7 @@ Each phase is one branch and one PR (or one per sub-step if a phase is large), m
 | #   | Phase                                  | Status              |
 | --- | -------------------------------------- | ------------------- |
 | 0   | Planning docs, ADRs, workflow          | ✅ done             |
-| 1   | Infrastructure foundation              | 🟡 1b merge pending |
+| 1   | Infrastructure foundation              | 🟡 1c in progress   |
 | 2   | Go skeleton + CI/CD + repo restructure | ⬜                  |
 | 3   | Catalog API + frontend port            | ⬜                  |
 | 4   | Ranking in Go                          | ⬜                  |
@@ -127,12 +127,12 @@ Bring up the mini PC and deploy pipeline while the app itself keeps using Supaba
 - Verify Flux reconciles the intended Git revision, a public HTTPS smoke request reaches Traefik through the tunnel, and node metrics and pod logs appear in Grafana Cloud. An SPA smoke deploy can prove the path without disconnecting Vercel.
 - Update the deploy and recovery guides with the manual Flux bootstrap, SOPS age key recovery, and OpenTofu state recovery. Keep the age private key and required account-recovery credentials available off-host.
 
-#### Phase 1c: Application cutover and initial recovery drill
+#### Phase 1c: Application cutover
 
 - Serve the current SPA from the cluster (nginx image built in CI and pushed to GHCR), then point the domain at the tunnel and disconnect Vercel.
 - Compare Vercel's effective build settings with the CI/nginx image and smoke-test the cluster build before disconnecting Vercel.
 - Add the new domain to Supabase Auth's Site URL and redirect URLs.
-- Rehearse a fresh-OS rebuild: host provisioning → k3s → offline secrets → Flux bootstrap → application reachable through the tunnel. Database restoration is added in Phase 6; the full timed disaster-recovery drill remains in Phase 7.
+- Check that the off-host recovery material is accessible and that the saved age key can decrypt the committed Secrets. The fresh-OS and R2 restore drills are combined in Phase 7 per [ADR-0014](./adr/0014-combine-recovery-drills.md).
 
 **Exit criteria:**
 
@@ -140,7 +140,7 @@ Bring up the mini PC and deploy pipeline while the app itself keeps using Supaba
 - Router ports 80, 443, 22, and 6443 are not forwarded to the host; private administration works through the selected LAN/VPN path.
 - Logs and node metrics are visible in Grafana Cloud.
 - Vercel is disconnected.
-- The fresh-OS rebuild drill passes, and the host/recovery runbooks are sufficient to repeat it without provider console access.
+- The recovery material is accessible off-host, the saved age key decrypts the committed Secrets, and the runbooks document the rebuild steps. This does not verify a fresh-OS rebuild.
 
 ### Phase 2: Go skeleton, CI/CD, repo restructure
 
@@ -231,16 +231,16 @@ Still running on the Supabase database, so the auth cutover happens separately f
 - Rehearse locally first: restore a Supabase data-only dump into a local Postgres with the baseline schema, check row counts, and log in.
 - Cutover:
   1. Put the app in maintenance mode.
-  2. Take the final `pg_dump --data-only` of the `public` tables and restore it.
+  2. Take the final `pg_dump --data-only` of the `public` tables and restore it. Keep an encrypted copy off-host until Phase 7 verifies an R2 restore.
   3. Switch the API's database URL.
   4. Smoke test.
-  5. Pause the Supabase project. Keep it for 30 days, then delete it.
+  5. Confirm the scheduled backup job produces a fresh encrypted dump in R2 that can be fetched and decrypted off-host. Pause Supabase only after the cutover checks pass. Delete the project only after at least 30 days and a successful Phase 7 restore from R2.
 - Remove `supabase/` tooling, the `db:*` npm scripts, `database.types.ts`, and the `supabase` dev dependency.
 
 **Exit criteria:**
 
 - The app runs entirely on the home mini PC.
-- A backup restore drill has been done from R2 into a fresh local Postgres.
+- The encrypted R2 backup can be fetched and decrypted off-host. The restore drill takes place in Phase 7.
 
 ### Phase 7: Hardening and observability (MVP complete)
 
@@ -250,7 +250,7 @@ Still running on the Supabase database, so the auth cutover happens separately f
 - Resource requests and limits on every pod; liveness and readiness probes.
 - Dependency updates via Renovate or Dependabot. Image scanning in CI (for example Trivy).
 - Rewrite `AGENTS.md` (and add `backend/AGENTS.md` and `web/AGENTS.md` if useful) to describe the new architecture. Update the README and host/recovery runbooks.
-- Rehearse disaster recovery end to end: reinstall the mini PC or a replacement x86_64 host using the documented OS/host provisioning, restore offline recovery credentials, bootstrap Flux, and restore the latest R2 backup, timed.
+- Rehearse disaster recovery end to end: reinstall the mini PC or a replacement x86_64 host using the runbooks and off-host credentials, bootstrap Flux, restore an encrypted R2 backup into fresh Postgres, and verify the public app and login. Time the full drill. If erasing the only live disk, first freeze writes and independently restore and verify a fresh off-host backup per [ADR-0014](./adr/0014-combine-recovery-drills.md).
 
 **Exit criteria:**
 
@@ -316,4 +316,6 @@ Append one line per completed phase: date, PR link, and one sentence on anything
 - 2026-12-01 — Phase 1a merged in [PR #15](https://github.com/michael-antar/orderly/pull/15). The frontend baseline is fixed on `main`: lint, all 32 tests, and the production build passed; no scope change.
 - 2026-12-01 — Phase 1b Cloudflare slice (`phase-1b-cloudflare`): the smoke-only apply created three resources; DNS resolved, the live re-plan found no changes, and the encrypted snapshot recovered in a separate private R2 bucket with plan exit code `0`. The test credential and bucket were removed. The apex, zone-wide settings, and Vercel were untouched.
 - 2026-12-02 — Phase 1b cluster slice (`phase-1b-cluster-ingress`): k3s pulled the CI image; Flux reconciled the review branch; the public health check and browser SPA smoke passed; the maintainer saw metrics and logs in Grafana Explore. Alloy reported successful Loki writes and no dropped entries.
-  - Next: merge the cluster PR, resume Flux self-management, and verify `prod` reconciles `main` with HTTPS and telemetry still working. Then kick off 1c for the apex/Supabase/Vercel cutover and fresh-OS recovery drill.
+- 2026-12-03 — Phase 1b complete: [PR #18](https://github.com/michael-antar/orderly/pull/18) merged, Flux self-management resumed, and both Kustomizations were Ready on `main@sha1:d1de005a1fab1417f35573e22ff45144552a74a6` with public smoke HTTPS working.
+- 2026-12-03 — Phase 1c (`phase-1c-app-cutover`): staged the apex routing changes and moved the fresh-OS and R2 restore drills to Phase 7. The deployed Vercel and smoke SPAs use the same Supabase project and root PWA scope.
+  - Next: after review and merge, complete the deploy guide's cutover gates: Vercel build comparison, Flux route verification, off-host recovery material check, reviewed Cloudflare apply and snapshot, Supabase Auth checks, fresh Grafana telemetry, and Vercel retirement.

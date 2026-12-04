@@ -29,6 +29,7 @@ Short, numbered records of decisions that shape the migration. Format: Context â
 | [0011](./0011-main-push-policy-and-flux-pull.md) | `main` accepts CI pushes; Flux pulls with no credentials | Superseded by 0013 |
 | [0012](./0012-encrypted-opentofu-state-in-r2.md) | Encrypted Cloudflare OpenTofu state in R2 | Accepted |
 | [0013](./0013-main-docs-exception-and-git-approvals.md) | PR review with a non-operational docs exception | Accepted |
+| [0014](./0014-combine-recovery-drills.md) | Combine the fresh-OS and R2 restore drills in Phase 7 | Accepted |
 
 ## Template
 

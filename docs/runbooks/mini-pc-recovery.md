@@ -1,6 +1,6 @@
 # Beelink recovery
 
-The target recovery objectives are **RPO ≤24 hours** (up to 24 hours of lost writes) and **RTO ≤24 hours** (service restored within one day). Phase 1a proves only host recovery. Nightly database backups arrive in Phase 6, and the timed end-to-end drill is Phase 7; those later checks are required before claiming the objectives are met.
+The target recovery objectives are **RPO ≤24 hours** (up to 24 hours of lost writes) and **RTO ≤24 hours** (service restored within one day). Phase 1a proves host provisioning and clean-shutdown power recovery. Nightly database backups arrive in Phase 6. Neither phase alone proves the recovery objectives; the timed host and database drill is in Phase 7.
 
 ## Offline recovery material
 
@@ -10,11 +10,22 @@ Keep these outside the mini PC and repository, in the password manager or anothe
 - Tailscale account/recovery access.
 - Cloudflare account/recovery access and the scoped API token used by OpenTofu.
 - GitHub account/recovery access.
-- The SOPS age private key after Phase 1b creates it.
+- The original SOPS age private key.
 - Cloudflare state bucket name, R2 endpoint, bucket-scoped credentials, OpenTofu encryption passphrase, and the latest encrypted state snapshot stored outside R2.
 - R2 credentials and the backup-decryption key after Phase 6 creates backups.
 
 The repository contains configuration and encrypted ciphertext, not sufficient credentials for a rebuild. Never commit these secrets to an inventory, runbook, shell history, or unencrypted manifest.
+
+For the Phase 1c readiness check, retrieve the off-host material above that exists at this phase. Restore the age key into a permission-restricted file outside the repository as described in the [deploy guide](../../deploy/README.md#flux-bootstrap). Check both committed Secrets without displaying plaintext:
+
+```sh
+export SOPS_AGE_KEY_FILE="$HOME/orderly-sops.agekey"
+sops --decrypt deploy/secrets/cloudflared-tunnel.yaml >/dev/null
+sops --decrypt deploy/secrets/grafana-cloud.yaml >/dev/null
+unset SOPS_AGE_KEY_FILE
+```
+
+Both decryptions must exit successfully. Confirm the latest encrypted state snapshot is retrievable from a location outside R2 and the Beelink. This checks recovery material, not a new OS installation.
 
 ### Recover Cloudflare OpenTofu state
 
@@ -49,13 +60,13 @@ Inspect `systemctl status k3s` and `journalctl -u k3s --since '-30 min'`. Confir
 1. Obtain a replacement x86_64 host or replacement storage. One replacement machine is sufficient; there is no HA replica.
 2. Repeat `docs/runbooks/mini-pc-setup.md`: BIOS power restoration, clean Ubuntu installation, DHCP reservation, Ansible, and Tailscale verification.
 3. Restore the offline operator and Cloudflare credentials needed for the next steps.
-4. After Phase 1b, recreate the SOPS age Secret from the password-manager copy and rerun the Flux bootstrap in `deploy/README.md`.
+4. Recreate the SOPS age Secret from the password-manager copy and install Flux as documented in [`deploy/README.md`](../../deploy/README.md#flux-bootstrap).
 5. After Phase 6, restore the newest usable encrypted R2 backup and verify row counts and login. Do not reuse a damaged local-path volume as the only copy.
 6. Run the application smoke checks and record actual recovery time and data-loss window in the relevant phase handoff.
 
 ## Recovery drills
 
 - **Phase 1a:** clean Ubuntu → Ansible → Tailscale/k3s verification, plus restore-on-AC from a cleanly powered-off state.
-- **Phase 1c:** fresh host → offline secrets → Flux → SPA reachable through Cloudflare Tunnel.
-- **Phase 6:** R2 backup → fresh Postgres → row counts and login.
-- **Phase 7:** timed fresh/replacement host → Flux → database restore → application smoke test, with the external alerts verified.
+- **Phase 1c:** check off-host recovery material and decryptability of the committed Secrets. Do not erase the working disk.
+- **Phase 6:** rehearse and verify the Supabase data migration; verify a fresh R2 dump can be fetched and decrypted off-host.
+- **Phase 7:** time a fresh OS → offline secrets → Flux → restore into fresh Postgres → row counts, login, public app, and alert verification. Prefer a spare disk or host. If using the only live disk, freeze writes, take a fresh encrypted off-host backup, and restore it into a separate Postgres instance. Confirm row counts and login before erasing the live disk, and keep writes frozen until the rebuilt host passes the app checks. See [ADR-0014](../adr/0014-combine-recovery-drills.md).
