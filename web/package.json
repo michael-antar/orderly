@@ -11,11 +11,11 @@
     "test": "vitest",
     "test:run": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "db:new": "supabase migration new",
-    "db:push": "source .env.local && supabase db push",
-    "db:list": "source .env.local && supabase migration list",
-    "db:diff": "source .env.local && supabase db diff",
-    "db:types": "supabase gen types typescript --project-id txfxxktbykqvmsuhrfez --schema public > src/types/database.types.ts"
+    "db:new": "cd .. && supabase migration new",
+    "db:push": "cd .. && . ./.env.local && supabase db push",
+    "db:list": "cd .. && . ./.env.local && supabase migration list",
+    "db:diff": "cd .. && . ./.env.local && supabase db diff",
+    "db:types": "cd .. && supabase gen types typescript --project-id txfxxktbykqvmsuhrfez --schema public > web/src/types/database.types.ts"
   },
   "dependencies": {
     "@radix-ui/react-alert-dialog": "^1.1.14",

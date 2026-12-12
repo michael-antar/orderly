@@ -7,6 +7,8 @@ import { defineConfig } from 'vitest/config';
 
 // https://vite.dev/config/
 export default defineConfig({
+  base: '/app/',
+  envDir: '..',
   plugins: [
     react(),
     tailwindcss(),
@@ -23,21 +25,22 @@ export default defineConfig({
         theme_color: '#28a745',
         background_color: '#ffffff',
         display: 'standalone',
-        scope: '/',
-        start_url: '/',
+        id: '/',
+        scope: '/app/',
+        start_url: '/app/',
         icons: [
           {
-            src: '/pwa-192x192.png',
+            src: '/app/pwa-192x192.png',
             sizes: '192x192',
             type: 'image/png',
           },
           {
-            src: '/pwa-512x512.png',
+            src: '/app/pwa-512x512.png',
             sizes: '512x512',
             type: 'image/png',
           },
           {
-            src: '/pwa-512x512.png',
+            src: '/app/pwa-512x512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',

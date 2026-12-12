@@ -1,7 +1,7 @@
 # Migration Plan: Supabase SPA → Go backend on a home mini PC
 
-Status: **Phase 1 complete — production SPA on k3s; Phase 2 not started.**
-Owner: the repository maintainer. Last updated: 2026-12-03.
+Status: **Phase 1 complete — production SPA on k3s; Phase 2 in progress.**
+Owner: the repository maintainer. Last updated: 2026-12-12.
 
 This is the master plan. Every AI session working on the migration starts here; see [`workflow.md`](./workflow.md) for how to run those sessions. Decisions live in [`adr/`](./adr/README.md); this file holds the phases, their status, and open questions.
 
@@ -53,7 +53,7 @@ flowchart LR
 
 ### Target repository layout
 
-The SPA moves to `web/` in Phase 2. Until then it stays at the repo root.
+The SPA moves to `web/` in Phase 2a.
 
 ```text
 api/openapi.yaml            # API contract
@@ -89,7 +89,7 @@ Each phase is one branch and one PR (or one per sub-step if a phase is large), m
 | --- | -------------------------------------- | ------------------- |
 | 0   | Planning docs, ADRs, workflow          | ✅ done             |
 | 1   | Infrastructure foundation              | ✅ done             |
-| 2   | Go skeleton + CI/CD + repo restructure | ⬜                  |
+| 2   | Go skeleton + CI/CD + repo restructure | 🟡 in progress      |
 | 3   | Catalog API + frontend port            | ⬜                  |
 | 4   | Ranking in Go                          | ⬜                  |
 | 5   | Own auth (sessions, Resend)            | ⬜                  |
@@ -144,8 +144,10 @@ Bring up the mini PC and deploy pipeline while the app itself keeps using Supaba
 
 ### Phase 2: Go skeleton, CI/CD, repo restructure
 
+Phase 2a moves the SPA and its PWA to `/app/`; Phase 2b adds and deploys the Go API. Production URL changes and existing-install verification are required for 2a; follow the [deploy guide](../deploy/README.md#phase-2a-move-the-spa-to-app).
+
 - Move the SPA into `web/` and fix the build, Vite config, ESLint, and CI paths.
-- Serve the SPA under `/app/` (Vite `base`, PWA `scope` and `start_url`, Traefik routes, Supabase Auth Site URL and redirect URLs) with a placeholder at `/`, per [ADR-0009](./adr/0009-url-layout-landing-app-api.md). Check that an already-installed PWA picks up the new scope.
+- Serve the SPA under `/app/` (Vite `base`, PWA scope and start URL, nginx routes, Supabase Auth Site URL and redirect URLs) with a placeholder at `/`, per [ADR-0009](./adr/0009-url-layout-landing-app-api.md). The existing Traefik catch-all stays in place until 2b. Check that an already-installed PWA picks up the new scope.
 - Go module in `backend/`:
   - `net/http` server, `slog` JSON logs, Prometheus `/metrics`, `/healthz` and `/readyz` endpoints.
   - `pgx` connection pool and config from environment variables.
@@ -319,3 +321,6 @@ Append one line per completed phase: date, PR link, and one sentence on anything
 - 2026-12-03 — Phase 1b complete: [PR #18](https://github.com/michael-antar/orderly/pull/18) merged, Flux self-management resumed, and both Kustomizations were Ready on `main@sha1:d1de005a1fab1417f35573e22ff45144552a74a6` with public smoke HTTPS working.
 - 2026-12-03 — Phase 1c (`phase-1c-app-cutover`): staged the apex routing changes and moved the fresh-OS and R2 restore drills to Phase 7. The deployed Vercel and smoke SPAs use the same Supabase project and root PWA scope.
 - 2026-12-03 — Phase 1c complete: Flux reconciled [PR #20](https://github.com/michael-antar/orderly/pull/20) from `main`; both Tunnel health checks returned `ok`, and Supabase login and password reset worked at `orderly.foo`. The maintainer confirmed no router port forwards, fresh Loki logs and node metrics, the saved encrypted state snapshot, and the paused Vercel deployment returning `503`. The off-host age key decrypted both Secrets. The recovery drills remain in Phase 7.
+- 2026-12-12 — Phase 2a (`phase-2a-web-app-path`): moved the web build under `web/` and added the landing page, PWA migration, and auth callback forwarding without changing Traefik's catch-all.
+  - Local checks: `npm ci`, `npm run lint`, `npm run test:run` (32 passed), `npm run build`, and `kubectl kustomize deploy/overlays/prod` passed. The built image served both host rules in k3d: landing and SPA loaded, `/api/me` returned `404`, and `/healthz` returned `ok`. Chromium retired the old root worker, activated the app worker, retained same-origin storage, and forwarded synthetic query and fragment callbacks. These checks did not verify an installed launcher, real reset emails, or production Flux.
+  - Next: finish the production rollout checklist, including Supabase URL settings and two launches of an existing installation. Kick off 2b to confirm signing mode and deliver `/api/me`, the ownership test, and the CI → Flux API rollout.

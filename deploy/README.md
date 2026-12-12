@@ -88,8 +88,8 @@ After merging, run `flux resume kustomization flux-system`, then reconcile `flux
 
 ## Smoke checks
 
-- `curl -fsS https://smoke.orderly.foo/healthz` returns `ok`; opening `/` in a browser renders the SPA. This path does not require Origin CA or cert-manager.
-- In Grafana Explore, query Prometheus for `node_memory_MemAvailable_bytes{cluster="orderly",instance="orderly-1"}` and Loki for `{cluster="orderly",namespace="orderly"}`. Check recent samples and pod logs, not just Alloy readiness. To generate an nginx log, request `/index.html` with a unique query parameter; `/healthz` deliberately does not log.
+- `curl -fsS https://smoke.orderly.foo/healthz` returns `ok`; after the Phase 2a rollout, `/` shows the landing page and `/app/` renders the SPA. This path does not require Origin CA or cert-manager.
+- In Grafana Explore, query Prometheus for `node_memory_MemAvailable_bytes{cluster="orderly",instance="orderly-1"}` and Loki for `{cluster="orderly",namespace="orderly"}`. Request `/app/` and find the corresponding nginx access log by timestamp; `/healthz` deliberately does not log, and query strings and referrers are omitted to protect auth callbacks.
 - Alloy sends a node-metric allowlist at a 60-second scrape interval and reads pod logs in `orderly`, `flux-system`, and `kube-system` through the Kubernetes API. The Grafana access-policy token needs only `metrics:write` and `logs:write` on the target stack.
 
 ## Phase 1c: publish the apex and retire Vercel
@@ -103,6 +103,15 @@ After merging, run `flux resume kustomization flux-system`, then reconcile `flux
 7. Disconnect the Vercel project's Git integration and [pause the project](https://vercel.com/docs/projects/managing-projects#pause-a-project-from-the-dashboard) without deleting it. Check that `https://orderly-rank.vercel.app/` returns `503 DEPLOYMENT_PAUSED` and that the apex still serves the app. Update the GitHub repository website to the apex.
 
 **Cutover rollback:** Keep or resume Vercel at its old URL and restore the previous Supabase Auth URL settings. If withdrawing the apex, review an inverse OpenTofu plan against the same live state; remove only the apex record and route and preserve the smoke path. Do not roll back live infrastructure by overwriting its state.
+
+## Phase 2a: Move the SPA to `/app/`
+
+1. Before merge, record the current web image tag and Supabase Auth URL settings. In Auth → URL Configuration, add `https://orderly.foo/app/` and `https://smoke.orderly.foo/app/` to Redirect URLs without removing the existing root redirects. Keep Site URL unchanged until the new image is live. Request a test reset email from the old app; do not open it yet.
+2. After maintainer merge, `flux get kustomizations -n flux-system` must show `prod` Ready at the web tag-bump revision. On both hosts, check `/healthz` returns `ok`, `/` serves the landing page, and `/app/` opens the app. Check `/api/me` returns `404`, not SPA HTML.
+3. Set the Supabase Auth Site URL to `https://orderly.foo/app/`. Sign in with an existing test account and confirm its data is unchanged. Follow the old reset email and a newly requested one through to a password change on the test account. Do not copy callback URLs to logs or PRs.
+4. Launch a PWA installed before the rollout. Confirm it moves to `/app/`, retains the session, and replaces the root registration with one scoped to `/app/`. Close the app and launch it again from the original installation without reinstalling.
+
+**Rollback:** restore the previous Auth Site URL and pin the prior web image tag through a PR. Leave the root and app redirect URLs allowlisted during rollback. A browser that already migrated may need to reopen `/` to register the restored worker; do not clear its site data or session.
 
 ## Rolls and rollback
 
