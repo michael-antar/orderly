@@ -51,4 +51,5 @@ Propose the plan and wait for approval.
 1. Recheck that the worktree is clean, no Git operation is in progress, and the branch and `HEAD` still match what you planned from. If not, stop and report what changed.
 2. If resuming the correct phase branch, keep working on it. Do not recreate or rebase it.
 3. For new work, fetch `origin` and compare the planned commit with `origin/main`. If the fetch fails or the commits differ, stop and report it; plan from the updated base before implementing. If the proposed name already exists locally or on `origin`, stop and identify whether it is an existing phase branch to resume. Do not overwrite it or silently pick another name.
-4. Create and switch to the approved branch with `git switch --no-track -c <branch> origin/main`. Start implementation only after the switch succeeds. Do not commit to `main` or push the branch as part of kickoff.
+4. For new work, create and switch to the approved branch with `git switch --no-track -c <branch> origin/main`. Do not commit to `main` or push the branch as part of kickoff.
+5. Once the approved branch is ready, pause before implementation. Tell the user they can run `/ponytail full` in this omp session, then say to continue, or say to continue without Ponytail. Do not ask them to enable it during planning or require it to implement the plan.
