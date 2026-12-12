@@ -1,6 +1,6 @@
 # Repository Guidelines
 
-Orderly ("rankedreviews" in `package.json`) is a React 19 + TypeScript + Vite SPA backed by Supabase. Users create dynamic categories, log items, and rank them by **head-to-head comparison using Glicko-1** instead of star ratings.
+Orderly ("rankedreviews" in `web/package.json`) is a React 19 + TypeScript + Vite SPA backed by Supabase. Users create dynamic categories, log items, and rank them by **head-to-head comparison using Glicko-1** instead of star ratings.
 
 > **Migration in progress.** This repo is moving from Supabase + Vercel to a Go modular monolith on a self-managed home mini PC running k3s. Before migration work, read `docs/migration-plan.md` (phases, status, exit criteria), the relevant `docs/adr/` records, and `docs/workflow.md`. Start migration sessions with `/skill:phase-kickoff` and finish them with `/skill:phase-closeout`. The sections below describe the repo **as it is today**; keep them current as phases land.
 
@@ -10,6 +10,7 @@ Orderly ("rankedreviews" in `package.json`) is a React 19 + TypeScript + Vite SP
 - **Product rules**: every item belongs to a category definition; category fields are user-defined JSON; ratings are only changed by a Postgres RPC, never computed in TypeScript.
 - **Auth**: anonymous Supabase sessions are created automatically; signing up links email/password to the existing anonymous user (`auth.updateUser`, not `signUp`).
 - **Hosting**: production is at [orderly.foo](https://orderly.foo/) via Cloudflare Tunnel → Traefik → nginx on the Beelink k3s cluster. Flux reconciles `main`; the browser still connects directly to Supabase for auth and data.
+- **Web paths:** the nginx image serves a landing page at `/` and the SPA at `/app/`; `/api/` is reserved. The production rollout and Supabase URL settings are tracked in the deploy guide.
 
 ## Architecture & Data Flow
 
@@ -39,6 +40,8 @@ flowchart TD
 
 ## Key Directories
 
+The SPA lives in `web/`. Frontend file paths below are relative to `web/`; infrastructure, deployment, and Supabase paths are relative to the repository root.
+
 | Path                   | Purpose                                                                                         |
 | ---------------------- | ----------------------------------------------------------------------------------------------- |
 | `src/components/`      | Feature components grouped by domain: `items/`, `categories/`, `auth/`, `layout/`, `shared/`    |
@@ -55,6 +58,8 @@ flowchart TD
 
 ## Development Commands
 
+Run npm commands from `web/`. Vite serves the app at `http://localhost:5173/app/`.
+
 | Task                         | Command                                                                      |
 | ---------------------------- | ---------------------------------------------------------------------------- |
 | Install                      | `npm install` (npm, `package-lock.json` v3)                                  |
@@ -65,7 +70,7 @@ flowchart TD
 | Tests (watch)                | `npm run test`                                                               |
 | Tests (CI)                   | `npm run test:run`                                                           |
 | Coverage                     | `npm run test:coverage`                                                      |
-| Format                       | `npx prettier --write .` — **no `format` npm script exists** despite README  |
+| Format                       | `npx prettier --write .`                                                     |
 | New migration                | `npm run db:new <snake_case_name>`                                           |
 | Push migrations              | `npm run db:push` (sources `.env.local`; requires linked project + CLI auth) |
 | Migration status / diff      | `npm run db:list`, `npm run db:diff`                                         |
@@ -73,7 +78,7 @@ flowchart TD
 | Validate OpenTofu            | `tofu -chdir=infra fmt -check` and `tofu -chdir=infra validate`              |
 | Provision the mini PC        | `ansible-playbook -i infra/ansible/inventory.ini infra/ansible/playbook.yml` |
 
-Required env in `.env.local` (gitignored): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`. The client throws if either is missing.
+Required env in the repository root `.env.local` (gitignored): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`. The client throws if either is missing.
 
 ## Git & Pull Requests
 
@@ -163,7 +168,7 @@ No SQL migration is needed for a field type; only for new columns/RPC signatures
 - **Node**: `^20.19 || ^22.12 || >=24` implied by Vite 7 / Vitest 4 (`package.json` has no `engines`). **npm** is the package manager (lockfile v3); do not introduce pnpm/yarn artifacts.
 - **React 19**, Vite 7, `@vitejs/plugin-react`, Tailwind **v4 CSS-first** (`@import 'tailwindcss'` + `@theme` in `src/index.css`). `tailwind.config.js` is not loaded (no `@config`) — put tokens/utilities in CSS. `autoprefixer` is unused.
 - **UI**: Radix primitives via vendored shadcn components; `class-variance-authority` for variants; `lucide-react` icons. DB stores icon names resolved through `lib/icons.ts` + `DynamicIcon`.
-- **PWA**: `vite-plugin-pwa` with `registerType: 'autoUpdate'`; manifest generated at build, no `public/manifest.json`. Service worker is registered in `main.tsx`.
+- **PWA**: `vite-plugin-pwa` with `registerType: 'autoUpdate'`. The generated manifest retains ID `/` with scope and start URL `/app/`; `main.tsx` registers the app worker. The old root `/sw.js` retires the previous registration.
 - **Tooling caveats**: ESLint flat config ignores only `dist`; tests and `vite.config.ts` are linted. `tsc -b` type-checks tests too. Supabase local config expects `supabase/seed.sql`, which is absent; auth `site_url` is `127.0.0.1:3000` while Vite serves 5173.
 - **Identity**: repo/package name is `rankedreviews`, product and Supabase project are `orderly`; do not "fix" this silently.
 
@@ -177,7 +182,6 @@ No SQL migration is needed for a field type; only for new columns/RPC signatures
 
 ## Known Inconsistencies (do not replicate)
 
-- README documents `npm run format`; no such script. Use Prettier directly.
 - `20260101000000_initial_schema.sql` uses unsupported `CREATE TYPE IF NOT EXISTS`; a fresh `db push` will fail at line 6 unless fixed in a new migration.
 - `supabase/seed.sql` referenced by `config.toml` does not exist; default categories only seed when global (`user_id IS NULL`) template rows already exist in the database.
 - `seed_user_categories` does not copy `sort_order`, so seeded categories all default to `0`.

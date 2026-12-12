@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <title>Orderly</title>
+    <script>
+      const callback = [location.search, location.hash.slice(1)].some((part) => {
+        const params = new URLSearchParams(part);
+        return ['code', 'access_token', 'error', 'error_code'].some((key) => params.has(key));
+      });
+      // Old installations can still launch from their stored root URL.
+      if (callback || matchMedia('(display-mode: standalone)').matches || navigator.standalone) {
+        location.replace('/app/' + location.search + location.hash);
+      }
+    </script>
+  </head>
+  <body>
+    <main>
+      <h1>Orderly</h1>
+      <p>Organize, rank, and compare your collections.</p>
+      <a href="/app/">Open Orderly</a>
+    </main>
+  </body>
+</html>

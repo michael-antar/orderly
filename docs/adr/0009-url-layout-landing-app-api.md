@@ -32,3 +32,7 @@ Choosing the layout before Phase 5 starts emailing links is cheap. Changing it a
 - The post-MVP landing page is purely additive: replace the placeholder at `/`, with no changes to the SPA, PWA, or auth.
 - Phase 2 touches the Vite `base` setting, the PWA manifest, asset paths, the Supabase Auth URL settings, and the Traefik ingress paths.
 - The SPA still needs no router for the MVP. If a router is added later (for search deep links), it routes under `/app/`.
+
+## Phase 2a implementation
+
+Use a minimal static landing page with an `/app/` link. Keep the manifest ID `/` to preserve existing installs while changing the scope and start URL to `/app/`. Keep the old manifest URL and root worker update URL available for clients that have not yet migrated. Until the Go Service exists, the existing Traefik catch-all sends both hosts to nginx, where `/api/` returns `404`.

@@ -31,8 +31,9 @@ export function ForgotPasswordForm({ className, onSuccess, onViewChange, ...prop
     setError(null);
     setSuccess(false);
 
+    const redirectTo = new URL(import.meta.env.BASE_URL, window.location.origin).href;
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email);
+      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
       if (error) throw error;
       setSuccess(true);
     } catch (error: unknown) {

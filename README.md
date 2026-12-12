@@ -154,8 +154,8 @@ View the real-time rise and fall of items as a graph.
 This project uses Supabase for its backend and database. As the database contains sensitive user data, the production keys are not included in this repository. To run this project locally, you will need to set up your own Supabase project.
 
 1. Clone the repositiory: `git clone https://github.com/michael-antar/orderly.git`
-2. Install npm packages: `npm install`
-3. Set up your enviornment:
+2. From the repo root, run `cd web && npm install`.
+3. Set up your environment:
    - Create a new file in the root of the project named `.env.local`
    - Add your Supabase Project URL and Anon Key to this file:
 
@@ -166,14 +166,16 @@ This project uses Supabase for its backend and database. As the database contain
 
 4. Apply the database schema:
    - Install the [Supabase CLI](https://supabase.com/docs/guides/cli/getting-started)
-   - Link to your project: `supabase link`
+   - From the repository root, link to your project: `supabase link`
    - Push the migrations: `npm run db:push`
 
 ## Usage
 
-- Start the development server: `npm run dev`
+Run these commands from `web/`.
+
+- Start the development server: `npm run dev`, then open `http://localhost:5173/app/`
 - Build for production: `npm run build`
-- Format all files with Prettier: `npm run format`
+- Format the SPA with Prettier: `npx prettier --write .`
 - Push database migrations: `npm run db:push`
 - Create a new migration: `npm run db:new <name>`
 - Generate TypeScript types from the database: `npm run db:types`
