@@ -15,7 +15,7 @@ images:
   # CI rewrites `newTag` with the commit SHA after each successful image build.
   - name: orderly-web
     newName: ghcr.io/michael-antar/orderly-web
-    newTag: e42aaee0bfa0924caf9cc2b19d2a0f3b8ac7a182
+    newTag: 70c703a089dd0f81c2494e0f1156c6a74f619366
   # CI adds the first real SHA after publishing the API image. The API image
   # verification job must pass on the PR before this overlay is merged.
   - name: orderly-api
