@@ -20,3 +20,4 @@ images:
   # verification job must pass on the PR before this overlay is merged.
   - name: orderly-api
     newName: ghcr.io/michael-antar/orderly-api
+    newTag: 70c703a089dd0f81c2494e0f1156c6a74f619366
