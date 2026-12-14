@@ -5,8 +5,8 @@ Production runs at [orderly.foo](https://orderly.foo/) through Cloudflare Tunnel
 | Path                       | Contents                                                           |
 | -------------------------- | ------------------------------------------------------------------ |
 | `infra/`                   | Cloudflare-only OpenTofu and Ubuntu/Ansible host provisioning      |
-| `deploy/base/`             | Namespace, Deployment, and ClusterIP Service for the SPA           |
-| `deploy/overlays/prod/`    | SPA image pin, Traefik ingress, cloudflared, and Alloy |
+| `deploy/base/`             | Namespace, Deployments, and ClusterIP Services for Web and API      |
+| `deploy/overlays/prod/`    | Web and API image pins, Traefik ingress, cloudflared, and Alloy     |
 | `deploy/flux/flux-system/` | Exported minimal Flux installation and Git reconciliation objects  |
 | `deploy/secrets/`          | SOPS-encrypted tunnel and Grafana Cloud credentials |
 
@@ -112,6 +112,32 @@ After merging, run `flux resume kustomization flux-system`, then reconcile `flux
 4. Launch a PWA installed before the rollout. Confirm it moves to `/app/`, retains the session, and replaces the root registration with one scoped to `/app/`. Close the app and launch it again from the original installation without reinstalling.
 
 **Rollback:** restore the previous Auth Site URL and pin the prior web image tag through a PR. Leave the root and app redirect URLs allowlisted during rollback. A browser that already migrated may need to reopen `/` to register the restored worker; do not clear its site data or session.
+
+## Phase 2b: Deploy the API
+
+### Before merging
+
+1. Provision `orderly_api` on Supabase as a dedicated `LOGIN BYPASSRLS` role with no role memberships, no ownership, `USAGE` on `auth`, and `SELECT (id)` on `auth.users`. Set its password through a secure operator workflow (for example `\password orderly_api` in an administrator `psql` session). Do not use the project owner credential in the API. If the managed database cannot provide these grants, stop the rollout.
+2. Run `psql -X -v ON_ERROR_STOP=1 -f deploy/api-role-audit.sql` as the administrator, using a securely configured connection. The only application data privilege must be the ID read. Both comparison RPC flags being true is a blocker: PostgreSQL grants `EXECUTE` to `PUBLIC` by default, and revoking only from `orderly_api` does nothing to that grant. To narrow reachability, review the effective ACLs and preserve required caller access with explicit grants before removing any `PUBLIC` grant. Re-run the audit and smoke-test a comparison and category seeding with a test account after any grant change. Do not make blanket revocations on the hosted project.
+3. Take the Supavisor **Session pooler** endpoint from the dashboard on port `5432`. Use `orderly_api.<project-ref>` as the username, a URI-encoded password, and `sslmode=verify-full&sslrootcert=system`. Verify a connection over TLS as this role. Keep the runtime `DATABASE_URL`, `SUPABASE_URL` (HTTPS project origin), and `SUPABASE_JWT_SECRET` (legacy signing secret, not an API key) in a permissions-restricted env file outside the repo. Encrypt before writing tracked files:
+   ```sh
+   set -o pipefail
+   encrypted=$(mktemp)
+   kubectl -n orderly create secret generic orderly-api \
+     --from-env-file="$secure_api_env" --dry-run=client -o yaml \
+     | sops --encrypt --input-type yaml --output-type yaml \
+         --filename-override deploy/secrets/orderly-api.yaml /dev/stdin > "$encrypted" \
+     && mv "$encrypted" deploy/secrets/orderly-api.yaml
+   ```
+   Add `orderly-api.yaml` to `deploy/secrets/kustomization.yaml`. Verify the saved age key can decrypt the new Secret without displaying its contents, and remove the plaintext env file when no longer needed. Only the encrypted YAML goes into Git.
+4. The phase-branch CI build seeds the first SHA pin via its bot commit. Make the GHCR `orderly-api` package public for the anonymous cluster pull, and confirm the PR's `verify-api-pin` job passes on the pinned head. If the bot push occurred after the PR opened and did not trigger PR checks, push an empty commit to refresh them. Do not merge without the real image pin and audited, encrypted Secret.
+
+### After merging
+
+- Observe `main` CI publish `orderly-api:<sha>` and write the tag-bump commit. Without forcing reconciliation, run `flux get kustomizations -n flux-system` and `kubectl -n orderly rollout status deployment/api`; `prod` must be Ready at the tag-bump revision with the matching image. Check memory headroom on the node.
+- On both hosts, `/`, `/app/`, and nginx `/healthz` still respond. `curl -sS -o /dev/null -w '%{http_code}\n' https://orderly.foo/api/me` returns `401` without a token. `/readyz` and `/metrics` are internal to the API Service.
+- Sign in to `/app/` with an existing test account and open **My Account**. Expect **API identity verified** and a `200` in Network from `/api/me` with the account's UUID. In Postman, use a test-account access token in a local, unsynced request: expect `200` with the same UUID, then `401` after removing the bearer header. Do not copy the token into logs, screenshots, or PR evidence.
+- If rollout fails, restore the previous API pin through a PR. On the first rollout, withdraw the two `/api` ingress paths instead so `/api/me` falls back to nginx's `404`. Neither rollback changes the SPA's Supabase session or data.
 
 ## Rolls and rollback
 

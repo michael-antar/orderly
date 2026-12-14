@@ -9,6 +9,11 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   base: '/app/',
   envDir: '..',
+  server: {
+    proxy: {
+      '/api/': 'http://localhost:8080',
+    },
+  },
   plugins: [
     react(),
     tailwindcss(),

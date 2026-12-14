@@ -1,4 +1,6 @@
+import { type Session } from '@supabase/supabase-js';
 import { AlertTriangle, User } from 'lucide-react';
+import { useEffect, useState } from 'react';
 
 import {
   DropdownMenu,
@@ -8,6 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { api } from '@/lib/api';
 
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../ui/button';
@@ -23,7 +26,7 @@ import { AuthModal } from './AuthModal';
  * - Can trigger the `signOut` method which mutates global auth state.
  */
 export const UserProfile = () => {
-  const { user, isPermanent, signOut } = useAuth();
+  const { user, session, isPermanent, signOut } = useAuth();
 
   return (
     <DropdownMenu>
@@ -51,6 +54,7 @@ export const UserProfile = () => {
         <div className="px-2 py-1.5 text-sm">
           <p className="text-muted-foreground">User ID</p>
           <p className="font-medium text-foreground truncate">{user?.id}</p>
+          {session && <ApiIdentityStatus session={session} />}
         </div>
         <DropdownMenuSeparator />
         {isPermanent ? (
@@ -79,3 +83,37 @@ export const UserProfile = () => {
     </DropdownMenu>
   );
 };
+
+function ApiIdentityStatus({ session }: { session: Session }) {
+  const [result, setResult] = useState<{ session: Session; verified: boolean }>();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const checkIdentity = async () => {
+      let verified = false;
+      try {
+        const { data } = await api.GET('/api/me', {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+        });
+        verified = data?.id === session.user.id;
+      } catch {
+        // Identity status is informational; the Supabase session still drives the app.
+      }
+      if (!controller.signal.aborted) setResult({ session, verified });
+    };
+
+    void checkIdentity();
+    return () => controller.abort();
+  }, [session]);
+
+  return (
+    <p className="text-muted-foreground" role="status">
+      {result?.session !== session
+        ? 'Checking API identity…'
+        : result.verified
+          ? 'API identity verified'
+          : 'API identity could not be verified'}
+    </p>
+  );
+}

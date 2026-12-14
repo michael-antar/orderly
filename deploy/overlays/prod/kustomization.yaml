@@ -16,3 +16,7 @@ images:
   - name: orderly-web
     newName: ghcr.io/michael-antar/orderly-web
     newTag: e42aaee0bfa0924caf9cc2b19d2a0f3b8ac7a182
+  # CI adds the first real SHA after publishing the API image. The API image
+  # verification job must pass on the PR before this overlay is merged.
+  - name: orderly-api
+    newName: ghcr.io/michael-antar/orderly-api

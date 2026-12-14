@@ -1,7 +1,7 @@
 # Migration Plan: Supabase SPA → Go backend on a home mini PC
 
-Status: **Phase 1 complete — production SPA on k3s; Phase 2 in progress.**
-Owner: the repository maintainer. Last updated: 2026-12-12.
+Status: **Phase 1 complete — production SPA on k3s; Phase 2b implemented locally, production rollout pending.**
+Owner: the repository maintainer. Last updated: 2026-12-13.
 
 This is the master plan. Every AI session working on the migration starts here; see [`workflow.md`](./workflow.md) for how to run those sessions. Decisions live in [`adr/`](./adr/README.md); this file holds the phases, their status, and open questions.
 
@@ -153,9 +153,9 @@ Phase 2a moves the SPA and its PWA to `/app/`; Phase 2b adds and deploys the Go 
   - `pgx` connection pool and config from environment variables.
   - Graceful shutdown.
 - `api/openapi.yaml` with a first endpoint (for example `GET /api/me`). Code generation for both sides, with CI failing if the generated code is out of date.
-- Connect to Supabase Postgres through the **Supavisor session pooler**. It supports IPv4; Supabase's direct database host is IPv6-only unless you pay for the IPv4 add-on [verify against current Supabase docs].
-- Auth during the transition: verify Supabase access tokens with the project's JWKS (`/auth/v1/.well-known/jwks.json`), or the legacy HS256 secret if the project hasn't migrated signing keys. The `sub` claim is the user ID.
-- **The API connects with a database role that bypasses RLS, so every query must filter by `user_id`.** Add a test that proves user A cannot read user B's rows.
+- Connect to Supabase Postgres through the **Supavisor session pooler**. It supports IPv4; the [direct database host](https://supabase.com/docs/guides/database/connecting-to-postgres#endpoints-and-ip-versions) is IPv6-only unless the project has the IPv4 add-on.
+- The project uses legacy HS256. Verify Supabase access tokens server-side and use the verified `sub` UUID as the caller ID ([ADR-0015](./adr/0015-transitional-api-identity.md)). Remove the verifier and secret in Phase 5.
+- **The API database role bypasses RLS.** Scope every owned read or write to the verified caller (`auth.users.id` for `GET /api/me`, `user_id` for catalog and ranking). Verify effective database grants and prove cross-user isolation independently of RLS.
 - GitHub Actions: path-filtered jobs, `golangci-lint`, `go test` (using `testcontainers-go`), multi-arch image build pushed to GHCR, then a commit of the new image tag into `deploy/overlays/prod`.
 
 **Exit criteria:**
@@ -300,7 +300,6 @@ These features are **not** planned or designed yet; each gets its own kickoff af
 
 Resolve each at the kickoff of the phase named in brackets, and record the answer here or in an ADR.
 
-- [Phase 2] Does the Supabase project use asymmetric JWT signing keys (JWKS) or the legacy HS256 secret?
 - [Phase 3] Exact API shape for dynamic-field filtering and sorting (query parameters vs a POST search body).
 - [Phase 4] Tolerance for the Glicko parity test. The SQL used `numeric` and decay depends on `last_compared_at`, so replay results may drift slightly.
 - [Phase 6] Backup retention length and R2 lifecycle rules.
@@ -325,3 +324,5 @@ Append one line per completed phase: date, PR link, and one sentence on anything
   - Local checks: `npm ci`, `npm run lint`, `npm run test:run` (32 passed), `npm run build`, and `kubectl kustomize deploy/overlays/prod` passed. The built image served both host rules in k3d: landing and SPA loaded, `/api/me` returned `404`, and `/healthz` returned `ok`. Chromium retired the old root worker, activated the app worker, retained same-origin storage, and forwarded synthetic query and fragment callbacks. These checks did not verify an installed launcher, real reset emails, or production Flux.
 - 2026-12-13 — Phase 2a accepted after [PR #22](https://github.com/michael-antar/orderly/pull/22). On the Beelink, Flux `prod` was Ready at `main@sha1:1f357717c2c3faa3614b37ef6b8d3e4adbe50ee6` and the ready web Deployment used image tag `e42aaee0bfa0924caf9cc2b19d2a0f3b8ac7a182`. Both public hosts served the landing page at `/`, the SPA and new manifest under `/app/`, `ok` at `/healthz`, and `404` at `/api/me`. The maintainer confirmed the Supabase URL settings, existing-account login, old and new password-reset links, and old and new PWA installs.
   - Next: kick off 2b to confirm signing mode and deliver `/api/me`, the ownership test, and the CI → Flux API rollout. Include a manual Postman smoke check with a test-account access token kept local, and a second request without a token. Phase 2 remains in progress.
+- 2026-12-13 — Phase 2b (`phase-2b-go-api`): Go/TypeScript bindings, ownership and health tests, local images, and k3d routes passed. The browser verified a fixture session through Traefik and kept the SPA usable when the API stopped. The project’s confirmed legacy HS256 mode is recorded in ADR-0015.
+  - Next: finish the [pre-merge production gates](../deploy/README.md#phase-2b-deploy-the-api): audit the actual Supabase role, provision the encrypted Secret, and verify the first public GHCR SHA pin. After maintainer merge, observe CI and Flux without forced reconciliation and verify a real Supabase session in the browser and Postman. Both production exit criteria remain open.

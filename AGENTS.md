@@ -9,14 +9,17 @@ Orderly ("rankedreviews" in `web/package.json`) is a React 19 + TypeScript + Vit
 - **Purpose**: personal ranking of anything (movies, books, restaurants) with confidence-aware ratings (rating + RD), adaptive calibration, tags, custom category schemas, and list sharing.
 - **Product rules**: every item belongs to a category definition; category fields are user-defined JSON; ratings are only changed by a Postgres RPC, never computed in TypeScript.
 - **Auth**: anonymous Supabase sessions are created automatically; signing up links email/password to the existing anonymous user (`auth.updateUser`, not `signUp`).
-- **Hosting**: production is at [orderly.foo](https://orderly.foo/) via Cloudflare Tunnel → Traefik → nginx on the Beelink k3s cluster. Flux reconciles `main`; the browser still connects directly to Supabase for auth and data.
-- **Web paths:** the nginx image serves a landing page at `/` and the SPA at `/app/`; `/api/` is reserved. The production rollout and Supabase URL settings are tracked in the deploy guide.
+- **Hosting**: production is at [orderly.foo](https://orderly.foo/) via Cloudflare Tunnel → Traefik on Beelink k3s. Flux reconciles `main`. The Phase 2b API rollout is tracked in the deploy guide.
+- **Web paths:** nginx serves the landing page at `/` and the SPA at `/app/`. The Phase 2b ingress sends `/api/` to Go; the browser still calls Supabase directly for auth and catalog/ranking data.
 
 ## Architecture & Data Flow
 
 ```mermaid
 flowchart TD
   M[main.tsx<br/>StrictMode → ThemeProvider → AuthProvider] --> A[App.tsx<br/>categories + activeCategoryId]
+  A --> U[My Account<br/>openapi-fetch GET /api/me]
+  U --> G[Go identity<br/>verify Supabase access token]
+  G -->|SELECT own ID via Supavisor| D[(Supabase auth.users)]
   A --> CU[lib/categoryUtils.ts<br/>ensureUserCategories]
   CU -->|0 categories| SEED[RPC seed_user_categories]
   A --> CV[CategoryView key=activeCategoryId]
@@ -32,7 +35,7 @@ flowchart TD
 ```
 
 - **No router.** `App.tsx` holds `activeCategoryId`; Sidebar selects a category; `<CategoryView key={activeCategory.id}>` force-remounts on switch, resetting child state. No URL/deep links.
-- **Data access is direct, not layered.** The typed singleton in `src/lib/supabaseClient.ts` is imported everywhere. Queries live in hooks (`useCategoryItems`, `useItemForm`), in `lib/` helpers (`categoryUtils.ts`), and inline in components (`ComparisonModal`, `CategoryBuilder`, `CategoryManager`, `TagManager`, auth forms).
+- **Catalog and ranking still use direct Supabase data access.** Queries live in hooks (`useCategoryItems`, `useItemForm`), in `lib/` helpers (`categoryUtils.ts`), and inline in components. Only the non-blocking identity check uses the typed `src/lib/api.ts` client. Go queries must scope reads and writes to the authenticated caller even when the runtime role bypasses RLS.
 - **No cache / no React Query / no realtime.** Mutations refetch via callbacks (`getItems`, `refreshCategories`) or remounts. Comparison results are patched locally in `useComparisonQueue.updateRatings` after the RPC.
 - **Rating authority is SQL.** `handle_comparison(p_winner_id, p_loser_id)` performs RD time decay, Glicko-1 updates, `comparison_count`, `last_compared_at`, and the `comparisons` audit insert. The client only calls the RPC and re-fetches `id, rating, rd`.
 - **Pair selection is TypeScript.** `useComparisonQueue` builds a ≤100-pair queue (uncertain / similar / random tiers) and a 3-round calibration binary search with ±25% jitter. Input must be rating-descending.
@@ -52,8 +55,10 @@ The SPA lives in `web/`. Frontend file paths below are relative to `web/`; infra
 | `supabase/migrations/` | Additive SQL migrations; all DB functions, RLS policies, indexes                                |
 | `src/contexts/`        | `AuthContext` (anonymous bootstrap, session, sign-out)                                          |
 | `infra/`               | Cloudflare tunnel/DNS and encrypted R2 state (OpenTofu); Ubuntu host provisioning (Ansible) |
-| `deploy/`              | Flux-managed SPA ingress, cloudflared, Alloy, and encrypted Secrets                            |
+| `deploy/`              | Flux-managed Web and API ingress, cloudflared, Alloy, and encrypted Secrets                     |
 | `nginx/`               | Unprivileged SPA static-server configuration                                                    |
+| `api/openapi.yaml`     | Contract for `/api/me`; Go and TypeScript outputs are generated                                 |
+| `backend/`             | Go modular monolith: server entrypoint, platform, and transitional identity                    |
 | `docs/`                | Migration plan, ADRs, runbooks, learning notes, and README images                               |
 
 ## Development Commands
@@ -79,6 +84,8 @@ Run npm commands from `web/`. Vite serves the app at `http://localhost:5173/app/
 | Provision the mini PC        | `ansible-playbook -i infra/ansible/inventory.ini infra/ansible/playbook.yml` |
 
 Required env in the repository root `.env.local` (gitignored): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`. The client throws if either is missing.
+
+From `backend/`, run `go run ./cmd/orderly`, `go vet ./...`, `golangci-lint run`, and `go test ./...` (Docker required for Postgres integration). Server environment: `SUPABASE_URL`, `SUPABASE_JWT_SECRET`, `DATABASE_URL`; load credentials securely, not in Vite env. Vite proxies `/api/` to port `8080`. Regenerate contract outputs with `go generate ./...` in `backend/` and `npm run api:generate` in `web/`.
 
 ## Git & Pull Requests
 

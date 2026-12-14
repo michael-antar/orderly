@@ -4,3 +4,5 @@ resources:
   - namespace.yaml
   - web/deployment.yaml
   - web/service.yaml
+  - api/deployment.yaml
+  - api/service.yaml

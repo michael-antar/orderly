@@ -1,0 +1,36 @@
+openapi: 3.0.3
+info:
+  title: Orderly API
+  version: 0.1.0
+paths:
+  /api/me:
+    get:
+      operationId: getMe
+      summary: Return the signed-in user's identity
+      security:
+        - supabaseSession: []
+      responses:
+        '200':
+          description: The authenticated user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Identity'
+        '401':
+          description: No valid session for an existing user
+        '503':
+          description: Identity is temporarily unavailable
+components:
+  securitySchemes:
+    supabaseSession:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Identity:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+          format: uuid

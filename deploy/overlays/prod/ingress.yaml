@@ -9,6 +9,13 @@ spec:
     - host: smoke.orderly.foo
       http:
         paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: api
+                port:
+                  name: http
           - path: /
             pathType: Prefix
             backend:
@@ -19,6 +26,13 @@ spec:
     - host: orderly.foo
       http:
         paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: api
+                port:
+                  name: http
           - path: /
             pathType: Prefix
             backend:

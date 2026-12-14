@@ -1,0 +1,109 @@
+name: api
+
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'api/**'
+      - '.dockerignore'
+      - '.github/workflows/api.yml'
+      - '.github/workflows/bump-image.sh'
+      - 'deploy/overlays/prod/kustomization.yaml'
+  push:
+    branches: [main, 'phase-*']
+    paths:
+      - 'backend/**'
+      - 'api/**'
+      - '.dockerignore'
+      - '.github/workflows/api.yml'
+      - '.github/workflows/bump-image.sh'
+
+# Image pin commits do not retrigger this workflow.
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Generate Go code
+        working-directory: backend
+        run: go generate ./...
+      - name: Verify generated files are committed
+        run: |
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.16.0
+          working-directory: backend
+      # The GitHub-hosted Linux runner provides Docker for testcontainers.
+      - name: Test Go packages
+        working-directory: backend
+        run: go test ./...
+
+  verify-api-pin:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Require a published API image before first rollout
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          query='.images[] | select(.name == "orderly-api") | .newTag // ""'
+          tag=$(yq -r "$query" deploy/overlays/prod/kustomization.yaml)
+          [[ "$tag" =~ ^[0-9a-f]{40}$ ]] || { echo "API image must be pinned to a real commit SHA."; exit 1; }
+          base_tag=$(git show "$BASE:deploy/overlays/prod/kustomization.yaml" | yq -r "$query")
+          if [[ -z "$base_tag" ]]; then
+            git merge-base --is-ancestor "$tag" HEAD
+            git diff --quiet "$tag" HEAD -- backend api .dockerignore || {
+              echo "API inputs changed after the pinned image was built."
+              exit 1
+            }
+          fi
+          docker buildx imagetools inspect "ghcr.io/michael-antar/orderly-api:$tag" > /dev/null
+
+  image:
+    needs: check
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+    concurrency:
+      group: api-image-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: backend/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/orderly-api:${{ github.sha }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Bump image tag in prod overlay
+        env:
+          TAG: ${{ github.sha }}
+          BRANCH: ${{ github.ref_name }}
+        run: bash .github/workflows/bump-image.sh orderly-api backend api .dockerignore .github/workflows/api.yml .github/workflows/bump-image.sh
